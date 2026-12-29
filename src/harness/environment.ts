@@ -110,22 +110,34 @@ export function cliPaths(kind: 'codex-cli' | 'claude', env = process.env) {
 }
 
 // Windows Store discovery launches PowerShell. Recheck the cached file on
-// every call and rescan after package changes or a minute of use.
+// every call. Refresh an expired but still usable installation in the
+// background so that a short translation never waits for PowerShell.
 let desktopFile: { path: string; until: number } | undefined
+let desktopScan: Promise<string | undefined> | undefined
+function rescan() {
+  if (!desktopScan)
+    desktopScan = desktopPaths(AbortSignal.timeout(11000))
+      .then(firstUsable)
+      .then((binary) => {
+        if (binary) desktopFile = { path: binary, until: Date.now() + 60000 }
+        return binary
+      })
+      .finally(() => {
+        desktopScan = undefined
+      })
+  return desktopScan
+}
 export async function executable(kind: Binary, signal: AbortSignal) {
   signal.throwIfAborted()
-  if (
-    kind === 'codex-app' &&
-    desktopFile &&
-    desktopFile.until > Date.now() &&
-    (await firstUsable([desktopFile.path]))
-  )
-    return desktopFile.path
-  const paths = kind === 'codex-app' ? await desktopPaths(signal) : cliPaths(kind)
-  const binary = await firstUsable(paths)
+  const current = desktopFile
+  if (kind === 'codex-app' && current && (await firstUsable([current.path]))) {
+    if (current.until <= Date.now()) void rescan().catch(() => {})
+    signal.throwIfAborted()
+    return current.path
+  }
+  const binary = kind === 'codex-app' ? await rescan() : await firstUsable(cliPaths(kind))
   signal.throwIfAborted()
   if (!binary) throw new Error('CLI_MISSING')
-  if (kind === 'codex-app') desktopFile = { path: binary, until: Date.now() + 60_000 }
   return binary
 }
 

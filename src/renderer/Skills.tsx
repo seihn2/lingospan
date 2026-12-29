@@ -1,5 +1,7 @@
+import { jyutpingStarter } from '../shared/templates'
 import { useState } from 'react'
 import {
+  AudioLines,
   ArrowRight,
   Check,
   Download,
@@ -159,6 +161,34 @@ export function SkillDialog({ setup, seed, close, use, lock, note }: Props) {
               />
               <h3>试试这些想法</h3>
               <div className="suggest">
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    working(async () => {
+                      const saved = setup.skills.find(
+                        (s) => s.instructions === jyutpingStarter.instructions
+                      )
+                      if (saved) {
+                        show(saved)
+                        return
+                      }
+                      const { title, instructions, label, tier } = jyutpingStarter
+                      const added = await call('storeDraft', {
+                        title,
+                        instructions,
+                        tier,
+                        description: label,
+                        name: 'cantonese-jyutping',
+                        pinned: setup.skills.filter((s) => s.pinned).length < 3
+                      })
+                      show(added)
+                      mark(true)
+                    })
+                  }
+                >
+                  <AudioLines />
+                  粤拼跟读
+                </button>
                 {[
                   [
                     '日语精读',

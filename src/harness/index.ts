@@ -1,9 +1,10 @@
-import { selectRoute } from '../shared/routing'
+import { classify, selectRoute } from '../shared/routing'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answerWithAgyCli, agyExecutable, inspectAgyCli } from './agy'
 import { versionOf, runtime, claudeAuth } from './environment'
+import type { CodexStandby } from './codex-standby'
 import { streamCodexAnswer } from './codex'
 import { streamClaude } from './claude'
 import { streamApi } from './api'
@@ -75,7 +76,8 @@ export async function runTask(
   emit: (s: string) => void,
   cancel: AbortSignal,
   transport?: typeof fetch,
-  skillInstructions?: string
+  skillInstructions?: string,
+  standby?: CodexStandby
 ) {
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(150000)])
   signal.throwIfAborted()
@@ -100,17 +102,20 @@ export async function runTask(
             if ((await claudeAuth(signal)) === false) throw new Error('CLAUDE_LOGIN_REQUIRED')
             return streamClaude({ ...req, ...(await runtime('claude', signal)), emit: output.push })
           case 'codex-app':
-          case 'codex-cli':
-            await streamCodexAnswer({
+          case 'codex-cli': {
+            const options = {
               ...req,
-              ...(await runtime(config.engine, signal)),
               codexFast: config.fast,
               family,
               quick: tier === 'quick',
-              onModel: (actual) => config.onModel?.(actual, tier),
+              onModel: (actual: string) => config.onModel?.(actual, tier),
               maxOutputBytes: 720000
-            })
+            }
+            if (standby && (options.quick || (!config.routing?.enabled && classify(task) === 'quick')))
+              await standby.answer(config.engine, options)
+            else await streamCodexAnswer({ ...options, ...(await runtime(config.engine, signal)) })
             break
+          }
         }
       })
     }

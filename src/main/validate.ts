@@ -69,6 +69,8 @@ export const settingsSchema = z.object({
   captionEngine: z.enum(['model', ...packs]).default('model'),
   engine: z.enum(engines),
   models: z.record(z.enum(engines), model),
+  receiveAudio: z.boolean().optional(),
+  warmCodex: z.boolean().optional(),
   reuseTranslations: z.boolean().optional(),
   routes: z
     .partialRecord(

@@ -41,10 +41,14 @@ export class Windows {
 
   constructor(
     private db: Storage,
-    private onQuickClose: () => void
+    private onQuickClose: () => void,
+    onSelection?: () => void
   ) {
     this.selection = new Selection(
-      (id, pos) => this.showBar(id, pos),
+      (id, pos) => {
+        this.showBar(id, pos)
+        onSelection?.()
+      },
       () => this.clearBar(),
       () => this.overBar(),
       (code) => this.notice(code),

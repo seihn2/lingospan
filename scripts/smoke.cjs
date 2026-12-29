@@ -12,6 +12,8 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lingospan-smoke-'))
 const key = crypto.randomUUID()
 const requests = []
 const outputs = []
+// Four seconds of zero-valued PCM. The test never opens a voice session.
+const silent = Buffer.alloc(4 * 24000 * 2).toString('base64')
 let failure
 const server = http.createServer(async (req, res) => {
   if (req.url !== '/v1/chat/completions') {
@@ -30,16 +32,21 @@ const server = http.createServer(async (req, res) => {
           object: 'chat.completion.chunk',
           created: 1,
           model: 'demo',
-          choices: [{ index: 0, delta: { content: part }, finish_reason: null }]
+          choices: [
+            { index: 0, delta: typeof part === 'string' ? { content: part } : part, finish_reason: null }
+          ]
         }) +
         '\n\n'
     )
   send('First part')
   const delay = body.includes('CANCEL_STREAM') ? 10000 : 650
   const timer = setTimeout(() => {
-    send(
+    const tail =
       ' · 已完成\n\n|语言|词语|\n|---|---|\n|英语|bird|\n\n<script>throw Error("injected")</script><img src="https://invalid.example/x">'
-    )
+    const inside = body.includes('What did I ask?')
+    if (inside) send({ audio: { id: 'inline', data: silent, transcript: 'bird' } })
+    send(tail)
+    if (!inside) send({ audio: { id: 'whole', data: silent, transcript: 'First part' + tail } })
     res.write(
       'data: ' +
         JSON.stringify({
@@ -111,10 +118,23 @@ async function checkUI() {
     assert(requests[0]?.auth)
     assert(!requests[0].body.includes(key))
     await snap('answer')
+    const first = p.locator('.response').first()
+    await first.getByLabel('播放原音 · 整段回答').click()
+    await first.locator('.soundWave').waitFor()
+    assert.equal(await first.locator('.soundWave').count(), 1)
+    await first.locator('footer .playVoice').click()
+    await first.getByLabel('切换播放速度').click()
+    assert.equal(await first.getByLabel('切换播放速度').getAttribute('aria-pressed'), 'true')
+    await first.getByLabel('停止播放').click()
+    assert.equal(requests.length, 1)
     await ask.fill('What did I ask?')
     await ask.press('Enter')
     await p.locator('.response').nth(1).locator('table').waitFor()
     assert(requests[1]?.body.includes('What is a bird?'))
+    assert(!requests[1]?.body.includes(silent.slice(0, 100)))
+    await p.locator('.response').nth(1).locator('.markdown + .voiceControl + .markdown').waitFor()
+    assert.equal(await p.locator('.response').nth(1).locator('footer .playVoice').count(), 0)
+    outputs.push('original audio, shared controls, inline order and text-only follow-up')
     await ask.fill('CANCEL_STREAM')
     await ask.press('Enter')
     await p.locator('.response').nth(2).getByText('First part', { exact: true }).waitFor()
@@ -179,6 +199,7 @@ async function checkRestore() {
     assert.equal(state.history[0].turns.length, 3)
     await p.locator('.historyItem button').first().click()
     assert.equal(await p.locator('table').count(), 2)
+    assert.equal(await p.locator('.voiceControl').count(), 0)
     const keyGone = await p.evaluate(async () => {
       const { settings } = await window.span.call('init')
       const value = await window.span.call('save', {

@@ -1,0 +1,277 @@
+.readingCard {
+  user-select: text;
+  padding: 14px 17px 13px;
+  border-radius: 16px;
+  margin: 10px 0;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 7%, var(--card)), var(--card) 90%);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.readingCard p {
+  margin: 0;
+  line-height: 1.6;
+}
+.readingCard .formal {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.readingCard .phrase {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+.readingCard .tones {
+  margin: 4px 0 2px;
+  color: var(--hot);
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+.readingCard .voiceControl {
+  margin: 12px 0 0;
+}
+.voiceControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  min-width: 0;
+  max-width: 100%;
+  margin: 10px 0;
+}
+.voiceControl.compact {
+  margin: 0;
+  flex: 0 1 auto;
+}
+.voiceRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 9px 5px 5px;
+  min-width: 0;
+  border-radius: 24px;
+  max-width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--sub);
+}
+.voiceControl.compact:not(.active) .voiceRow {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.voiceRow .playVoice:not(.textAction) {
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  flex-shrink: 0;
+  background: var(--primary);
+  color: white;
+  padding: 0;
+}
+.voiceRow .playVoice:not(.textAction):hover {
+  filter: brightness(1.17);
+}
+.voiceRow .playVoice.textAction {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.voiceRow .playVoice svg {
+  width: 16px;
+  height: 16px;
+}
+.voiceRow .playVoice:not(.textAction) svg:not(.voiceSpin) {
+  width: 14px;
+  height: 14px;
+}
+.voiceRow .endVoice,
+.voiceRow .voiceRate {
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 12px;
+  padding: 2px 6px;
+  color: var(--sub);
+  font-weight: 600;
+}
+.voiceRow .endVoice {
+  padding: 3px;
+}
+.voiceRow .endVoice svg {
+  width: 15px;
+  height: 15px;
+}
+.voiceRow .voiceRate[aria-pressed='true'] {
+  color: var(--hot);
+  background: var(--accent-soft);
+}
+.voiceRow .voiceRate:hover,
+.voiceRow .endVoice:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.voiceHint {
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.voiceOn {
+  color: var(--hot);
+}
+.voiceSpin {
+  animation: voicePending 1s linear infinite;
+}
+@keyframes voicePending {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.voiceRow time {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.soundWave {
+  position: relative;
+  width: 157px;
+  min-width: 36px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1px;
+  height: 25px;
+}
+.voiceControl.compact .soundWave {
+  width: 105px;
+}
+.soundWave i {
+  display: block;
+  width: 2px;
+  flex: 1 0 1px;
+  background: color-mix(in srgb, var(--hot) 43%, var(--line));
+  border-radius: 4px;
+}
+.soundWave .heard {
+  background: var(--hot);
+}
+.soundWave input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.soundWave:focus-within {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+}
+.soundWave input:disabled {
+  pointer-events: none;
+}
+.voiceError {
+  flex: 1 1 175px;
+  font-size: 12px;
+  color: var(--error);
+  line-height: 1.55;
+}
+.answerImage {
+  display: block;
+  max-height: 480px;
+  object-fit: contain;
+  max-width: 100%;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+.quick .readingCard {
+  padding: 12px 13px;
+}
+.quick .readingCard .phrase {
+  font-size: 16px;
+}
+.quick .readingCard .tones {
+  font-size: 14px;
+}
+.quick .voiceRow {
+  gap: 6px;
+}
+.quick .soundWave {
+  max-width: 108px;
+}
+.quickActions:has(.voiceControl.active),
+.response > footer:has(.voiceControl) {
+  flex-wrap: wrap;
+}
+
+.replyData {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+  margin: 0 0 1em;
+}
+.markdown .replyData .tableScroll,
+.markdown .replyData pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.dataHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px 7px 14px;
+  color: var(--muted);
+  background: var(--card);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.dataHeading button {
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.dataHeading button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.markdown [data-formula='display'] {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 10px 0;
+}
+.markdown .katex-display {
+  margin: 0;
+}
+.markdown .katex {
+  font-size: 1.08em;
+}
+.hljs-string,
+.hljs-regexp {
+  color: light-dark(#107758, #90d7ba);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted);
+  font-style: italic;
+}
+.hljs-built_in,
+.hljs-title,
+.hljs-name {
+  color: light-dark(#21559c, #8ec9f8);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-attr {
+  color: var(--hot);
+}
+.hljs-literal,
+.hljs-number,
+.hljs-variable {
+  color: light-dark(#934113, #ffc899);
+}

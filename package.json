@@ -1,6 +1,6 @@
 {
   "name": "lingospan",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "productName": "LingoSpan",
   "private": true,
   "description": "A desktop assistant for selected text and live system-audio captions.",
@@ -56,6 +56,8 @@
     "electron-vite": "4.0.0",
     "esbuild": "0.28.2",
     "fflate": "0.8.2",
+    "highlight.js": "11.13.0",
+    "katex": "0.19.4",
     "kuromoji": "0.1.2",
     "lucide-react": "0.540.0",
     "marked": "18.4.5",

@@ -94,6 +94,7 @@ export class Storage {
             baseURL: p.baseURL,
             protocol: p.protocol,
             tools: p.tools,
+            receiveAudio: p.receiveAudio,
             key: this.secret ? decrypt(Buffer.from(this.secret, 'base64')) : undefined
           }
         : undefined

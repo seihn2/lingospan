@@ -209,3 +209,145 @@ test('screen and subtitle requests carry only text rows, support reordered answe
     /TRANSLATION_FORMAT/
   )
 })
+
+test('native Chat audio is collected once from real SDK raw chunks, without a second speech request', async () => {
+  const chunks: import('../src/shared/answer').ReplyAsset[] = []
+  let calls = 0
+  const audio = {
+    ...config,
+    api: { ...config.api!, receiveAudio: true },
+    onMedia: (parts: typeof chunks) => chunks.push(...parts)
+  }
+  const answer = await runTask(
+    audio,
+    task,
+    () => {},
+    signal(),
+    async (_, init) => {
+      calls++
+      const body = JSON.parse(String(init?.body))
+      assert.deepEqual(body.modalities, ['text', 'audio'])
+      assert.equal(body.audio.format, 'pcm16')
+      return sse([
+        chunk({ role: 'assistant', audio: { id: 'a', transcript: '今' } }),
+        chunk({ audio: { data: 'AQIDBA==' } }),
+        chunk({ audio: { data: 'BQYHCA==', transcript: '日' } }),
+        chunk({}, 'stop')
+      ])
+    }
+  )
+  assert.equal(calls, 1)
+  assert.equal(answer, '今日')
+  assert.equal(chunks.length, 1)
+  const clip = chunks[0]
+  assert.equal(clip.kind, 'audio')
+  assert.equal(clip.whole, true)
+  assert.equal(Buffer.from(clip.bytes).toString('ascii', 0, 4), 'RIFF')
+  assert.deepEqual([...clip.bytes.slice(44)], [1, 2, 3, 4, 5, 6, 7, 8])
+})
+test('receiving optional attachments does not enable extra modalities for normal chat', async () => {
+  const audio = { ...config, onMedia: () => assert.fail('no media') }
+  const result = await runTask(
+    audio,
+    task,
+    () => {},
+    signal(),
+    async (_, init) => {
+      assert.equal(JSON.parse(String(init?.body)).modalities, undefined)
+      return sse([chunk({ content: '你好', audio: { data: 'invalid $' } }), chunk({}, 'stop')])
+    }
+  )
+  assert.equal(result, '你好')
+})
+
+test('text on both sides of typed inline audio keeps its position and does not re-send media', async () => {
+  const parts: import('../src/shared/answer').ReplyAsset[] = []
+  const setup = { ...config, onMedia: (media: typeof parts) => parts.push(...media) }
+  const answer = await runTask(
+    setup,
+    task,
+    () => {},
+    signal(),
+    async (_, init) => {
+      assert.equal(JSON.parse(String(init?.body)).audio, undefined)
+      return sse([
+        chunk({ content: '先聽這一句。' }),
+        chunk({ audio: { id: 'a', data: 'AQIDBA==', transcript: '早晨' } }),
+        chunk({ content: '再聽第二句。' }),
+        chunk({ audio: { id: 'b', data: 'BQYHCA==', transcript: '多謝' } }),
+        chunk({ content: '結束。' }),
+        chunk({}, 'stop')
+      ])
+    }
+  )
+  assert.equal(answer, '先聽這一句。再聽第二句。結束。')
+  assert.deepEqual(
+    parts.map((p) => p.kind === 'audio' && [p.offset, p.transcript, p.whole]),
+    [
+      [6, '早晨', false],
+      [12, '多謝', false]
+    ]
+  )
+})
+test('Responses preserves generated images and typed audio in text through SDK raw chunks', async () => {
+  const attachments: import('../src/shared/answer').ReplyAsset[] = []
+  const setup: RuntimeConfig = {
+    ...config,
+    api: { ...config.api!, protocol: 'responses' },
+    onMedia: (parts) => attachments.push(...parts)
+  }
+  const item = { id: 'msg_1', type: 'message', role: 'assistant', content: [] }
+  const part = { output_index: 0, content_index: 0, item_id: 'msg_1' }
+  const answer = await runTask(
+    setup,
+    task,
+    () => {},
+    signal(),
+    async () => {
+      return sse([
+        { type: 'response.created', response: { id: 'r', created_at: 100, model: 'sample' } },
+        { type: 'response.output_item.added', output_index: 0, item },
+        { type: 'response.output_text.delta', ...part, delta: '先看圖。' },
+        {
+          type: 'response.output_item.done',
+          output_index: 1,
+          item: { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: 'iVBORw0KGgo=' }
+        },
+        { type: 'response.output_text.delta', ...part, delta: '再聽。' },
+        { type: 'response.audio.delta', ...part, content_index: 1, delta: 'AQIDBA==' },
+        { type: 'response.audio_transcript.delta', ...part, content_index: 1, delta: '早晨' },
+        { type: 'response.output_text.delta', ...part, delta: '結束。' },
+        { type: 'response.output_item.done', output_index: 0, item },
+        {
+          type: 'response.completed',
+          response: { id: 'r', status: 'completed', usage: { input_tokens: 5, output_tokens: 1 } }
+        }
+      ])
+    }
+  )
+  assert.equal(answer, '先看圖。再聽。結束。')
+  assert.deepEqual(
+    attachments.map((p) => [p.kind, p.offset]),
+    [
+      ['image', 4],
+      ['audio', 7]
+    ]
+  )
+})
+
+test('unplayable audio retains the model transcript without fabricating a recording', async () => {
+  const setup = { ...config, onMedia: () => assert.fail('malformed media') }
+  const result = await runTask(
+    setup,
+    task,
+    () => {},
+    signal(),
+    async () =>
+      sse([
+        chunk({ audio: { data: '!notBase64!', transcript: '文字' } }),
+        chunk({ audio: { transcript: '仍在' } }),
+        chunk({}, 'stop')
+      ])
+  )
+  assert.equal(result, '文字仍在')
+})

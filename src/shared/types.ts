@@ -45,6 +45,8 @@ export interface Task {
 export type Protocol = 'chat' | 'responses'
 import { defaultCaptionStyle, type CaptionStyle, type CaptionEngine } from './caption'
 export interface Preferences {
+  receiveAudio?: boolean
+  warmCodex?: boolean
   reuseTranslations?: boolean
   routes?: Routes
   captionEngine: CaptionEngine
@@ -72,6 +74,7 @@ export const initialPreferences: Preferences = {
   models: { 'codex-app': '', 'codex-cli': '', claude: '', agy: '', api: '' },
   target: '简体中文',
   fast: false,
+  warmCodex: true,
   baseURL: '',
   protocol: 'chat',
   tools: false,
@@ -85,13 +88,14 @@ export const initialPreferences: Preferences = {
 export interface RuntimeConfig {
   routing?: Route
   forcedTier?: Tier
+  onMedia?: (media: import('./answer').ReplyAsset[]) => void
   onModel?: (model: string, tier: Tier) => void
   glossary?: Glossary[]
   engine: Engine
   model?: string
   fast?: boolean
   target: string
-  api?: { baseURL: string; key?: string; protocol: Protocol; tools?: boolean }
+  api?: { baseURL: string; key?: string; protocol: Protocol; tools?: boolean; receiveAudio?: boolean }
 }
 export interface BackendStatus {
   engine: Engine

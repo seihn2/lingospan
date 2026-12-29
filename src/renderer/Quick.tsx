@@ -1,3 +1,4 @@
+import { AnswerBody, AnswerSpeaker, useReplyMedia } from './Answer'
 import { Polish } from './Polish'
 import { routingFor, tierNames } from '../shared/routing'
 import { Lookup } from './Lookup'
@@ -15,11 +16,12 @@ import {
 } from '../shared/types'
 import type { QuickSelection } from '../shared/events'
 import { message, errorCode } from '../shared/errors'
-import { CopyButton, IconButton, Markdown, useBridge } from './ui'
+import { CopyButton, IconButton, useBridge } from './ui'
 import { iconUrl, palette } from './theme'
 
 const call = window.span.call
 export function Quick() {
+  const media = useReplyMedia()
   const [context, set] = useState<QuickSelection>()
   const [turns, history] = useState<Turn[]>([])
   const [engine, select] = useState<Engine>('codex-app')
@@ -120,6 +122,7 @@ export function Quick() {
     }
   }, [])
   useBridge((e) => {
+    media.receive(e)
     if (e.type === 'clearQuick' || e.type === 'quick') updated.current = true
     if (e.type === 'clearQuick') {
       presented.current = undefined
@@ -208,7 +211,7 @@ export function Quick() {
             {t.action === 'polish' && t.state === 'done' && i === 0 && !t.skill ? (
               <Polish result={t.answer} source={q.text} turn={t.id} />
             ) : (
-              t.answer && <Markdown text={t.answer} />
+              t.answer && <AnswerBody turn={t} media={media.entries.get(t.id)} />
             )}
             {t.state === 'streaming' && (
               <div className="busyDots">
@@ -221,6 +224,9 @@ export function Quick() {
             {t.state !== 'streaming' && (
               <div className="quickActions">
                 {t.answer && <CopyButton text={t.answer} />}
+                {t.answer && t.state === 'done' && (
+                  <AnswerSpeaker turn={t} media={media.entries.get(t.id)} />
+                )}
                 {i === turns.length - 1 && (
                   <button className="textAction" onClick={again}>
                     <RotateCw />

@@ -18,6 +18,7 @@ import {
   Mail,
   Quote,
   TextSearch,
+  AudioLines,
   FileCheck2
 } from 'lucide-react'
 import { type SkillRef } from '../shared/skills'
@@ -29,7 +30,17 @@ import './skill-shelf.css'
 type Props = { id: string; items: SkillRef[]; pick: (name: string) => Promise<void> }
 type Draft = { title: string; instructions: string; tier: Tier; pinned: boolean }
 const call = window.span.call
-const illustrations = [Languages, ScanText, BookOpen, TextSearch, Mail, ListChecks, Quote, FileCheck2]
+const illustrations = [
+  Languages,
+  ScanText,
+  BookOpen,
+  TextSearch,
+  Mail,
+  ListChecks,
+  Quote,
+  FileCheck2,
+  AudioLines
+]
 
 export function SkillShelf({ items, id, pick }: Props) {
   const [filter, find] = useState('')

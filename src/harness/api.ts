@@ -1,3 +1,4 @@
+import { AnswerParts } from './answer-parts'
 import { APICallError, ToolLoopAgent, stepCountIs, tool } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -60,9 +61,18 @@ export async function streamApi(
   if (!model?.trim()) throw new Error('API_MODEL')
   if (!api) throw new Error('API_ORIGIN')
   const baseURL = normalizeURL(api.baseURL)
+  const parts = config.onMedia ? new AnswerParts() : undefined
   const request: typeof fetch = (url, init) => {
     const destination = new URL(url instanceof Request ? url.url : String(url))
     if (destination.origin !== new URL(baseURL).origin) throw new Error('API_ORIGIN')
+    // An audio-capable Chat Completions model can attach speech to the
+    // answer itself. Probes and background tasks do not have a media sink.
+    if (parts && api.protocol === 'chat' && api.receiveAudio && typeof init?.body === 'string') {
+      const body = JSON.parse(init.body)
+      body.modalities = ['text', 'audio']
+      body.audio = { voice: 'alloy', format: 'pcm16' }
+      init = { ...init, body: JSON.stringify(body) }
+    }
     return transport(url, { ...init, redirect: 'error' })
   }
   const adapter =
@@ -77,6 +87,7 @@ export async function streamApi(
     // response body. Handle the stream error below and expose only a code.
     onError: () => {},
     model: adapter,
+    include: { rawChunks: !!parts },
     instructions: context.rules,
     maxRetries: 0,
     tools: canFind ? { findCaption: captionTool(context.captionText) } : undefined,
@@ -85,13 +96,27 @@ export async function streamApi(
   })
   try {
     const result = await agent.stream({ prompt: context.prompt, abortSignal: signal })
+    let streamed = ''
     for await (const event of result.fullStream) {
       signal.throwIfAborted()
-      if (event.type === 'text-delta') emit(event.text)
+      if (event.type === 'raw') parts?.consume(event.rawValue, streamed.length)
+      if (event.type === 'text-delta') {
+        emit(event.text)
+        if (parts) streamed += event.text
+      }
       if (event.type === 'error') throw event.error
       if (event.type === 'abort') throw new Error('ABORT')
     }
     signal.throwIfAborted()
+    const media = parts?.finish(streamed)
+    if (parts && !streamed.trim()) {
+      // Retain a real answer even if an audio part exceeds the limit or
+      // the model sent only its transcript. No automatic speech request.
+      const transcript = parts.transcript()
+      if (transcript) emit(transcript)
+      else if (media?.length) emit(media[0].kind === 'audio' ? '语音回答' : '图片回答')
+    }
+    if (media?.length) config.onMedia?.(media)
   } catch (e) {
     signal.throwIfAborted()
     if (APICallError.isInstance(e)) {

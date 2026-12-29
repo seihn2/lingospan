@@ -56,6 +56,14 @@ export type QuickSelection = {
   settings: Preferences
 }
 export type EventData =
+  | { type: 'replyMedia'; id: string; media: import('./answer').ReplyAsset[] }
+  | { type: 'stopReading'; clear?: boolean }
+  | { type: 'warmPlayback' }
+  | { type: 'readVoice'; job: import('./voice').ReadJob }
+  | { type: 'cancelVoice'; id: string }
+  | ({ type: 'voiceBlock' } & import('./voice').VoiceBlock)
+  | ({ type: 'voiceEnd' } & import('./voice').VoiceEnd)
+  | { type: 'voiceProgress'; id: string; complete: boolean }
   | { type: 'projectCues'; audio?: AudioInfo; cues: Cue[] }
   | { type: 'modelUsed'; reused?: boolean; id: string; model: string; tier: import('./routing').Tier }
   | { type: 'delta'; id: string; text: string }
@@ -84,6 +92,12 @@ export type EventData =
   | { type: 'captionStyle'; style: CaptionStyle }
   | { type: 'float'; enabled: boolean; captionKey: string }
 export interface Commands {
+  voiceStart: [import('./voice').ReadJob, void]
+  voiceBlock: [import('./voice').VoiceBlock, void]
+  voiceEnd: [import('./voice').VoiceEnd, void]
+  voiceOpen: [import('./voice').NativeRead, string]
+  voiceLine: [import('./voice').NativeLine, void]
+  voiceClose: [string, void]
   lookup: [string, JapaneseResult]
   notebook: [undefined, Notebook]
   saveCard: [{ scope: string; draft: CardDraft }, boolean]

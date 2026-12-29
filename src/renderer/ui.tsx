@@ -14,8 +14,7 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { answerMarkup, enhanceAnswer, copyBlock } from './markup'
 import type { Action, Engine } from '../shared/types'
 import type { EventData } from '../shared/events'
 
@@ -93,47 +92,19 @@ export function CopyButton({ text, compact = false }: { text: string; compact?: 
     </button>
   )
 }
-export function Markdown({ text }: { text: string }) {
-  const html = useMemo(() => {
-    const raw = marked.parse(text, { async: false, gfm: true, breaks: true })
-    return DOMPurify.sanitize(raw, {
-      ALLOWED_TAGS: [
-        'p',
-        'strong',
-        'em',
-        's',
-        'del',
-        'kbd',
-        'hr',
-        'blockquote',
-        'ol',
-        'li',
-        'ul',
-        'br',
-        'pre',
-        'code',
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'h6',
-        'table',
-        'thead',
-        'tbody',
-        'tr',
-        'th',
-        'td',
-        'sup',
-        'sub'
-      ],
-      ALLOWED_ATTR: ['start', 'align'],
-      ALLOW_DATA_ATTR: false,
-      ALLOW_ARIA_ATTR: false
-    })
-      .replaceAll('<table>', '<div class="tableScroll"><table>')
-      .replaceAll('</table>', '</table></div>')
-  }, [text])
-  return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
+export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const html = useMemo(() => answerMarkup(text), [text])
+  const el = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!streaming && el.current) enhanceAnswer(el.current)
+  }, [html, streaming])
+  return (
+    <div
+      ref={el}
+      className="markdown"
+      onClick={(e) => copyBlock(e.target)}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
 export const taskOrder: Action[] = ['translate', 'explain', 'summary', 'polish', 'ask']

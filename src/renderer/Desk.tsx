@@ -1,3 +1,4 @@
+import { AnswerBody, AnswerSpeaker, useReplyMedia } from './Answer'
 import { Evidence } from './Evidence'
 import { routingFor, tierNames } from '../shared/routing'
 import { playClip, stopPlayback } from './audio-playback'
@@ -66,7 +67,7 @@ import {
 } from '../shared/types'
 import words from '../shared/zh.json'
 import { errorCode, message } from '../shared/errors'
-import { actionIcon, CopyButton, engineIcon, IconButton, Markdown, useBridge } from './ui'
+import { actionIcon, CopyButton, engineIcon, IconButton, useBridge } from './ui'
 import { CaptionsPanel } from './Captions'
 import { EngineMenu, Settings, type SettingsPage } from './Settings'
 import { iconUrl, palette, refreshIcon } from './theme'
@@ -88,6 +89,7 @@ const clip = (s: string, n = 40) => {
 const call = window.span.call
 
 export function Desk() {
+  const media = useReplyMedia()
   const [setup, setSetup] = useState<Setup>()
   const [failure, setFailure] = useState('')
   const [runtimes, setRuntimes] = useState<BackendStatus[]>([])
@@ -348,6 +350,7 @@ export function Desk() {
     toggleMenu(false)
   }
   useBridge((e) => {
+    media.receive(e)
     switch (e.type) {
       case 'notebookChanged':
         void call('notebook')
@@ -772,7 +775,7 @@ export function Desk() {
                           {turn.tier && turn.tier !== 'deep' && <small>{tierNames[turn.tier]}</small>}
                           {turn.model && <small>{turn.model}</small>}
                         </header>
-                        {turn.answer && <Markdown text={turn.answer} />}
+                        {turn.answer && <AnswerBody turn={turn} media={media.entries.get(turn.id)} />}
                         {turn.state === 'done' && turn.source?.kind === 'captions' && turn.answer && (
                           <Evidence answer={turn.answer} source={turn.source.text} />
                         )}
@@ -794,6 +797,9 @@ export function Desk() {
                         {turn.state !== 'streaming' && (
                           <footer>
                             {turn.answer && <CopyButton text={turn.answer} />}
+                            {turn.answer && turn.state === 'done' && (
+                              <AnswerSpeaker turn={turn} media={media.entries.get(turn.id)} />
+                            )}
                             {turn.state === 'done' && (
                               <button
                                 className="textAction"

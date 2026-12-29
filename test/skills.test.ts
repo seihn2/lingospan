@@ -71,7 +71,8 @@ test('repeated creation, pin limit, editing and exports do not overwrite a skill
 })
 
 test('the Skill picker works without pins, finds templates and keeps tier settings local', () => {
-  assert.equal(starters.length, 8)
+  assert.equal(starters.length, 9)
+  assert.equal(starters.find((t) => matchesSkill(t, '粵拼 jyutping'))?.tier, 'quick')
   assert.equal(starters.filter((t) => matchesSkill(t, '日語 ふりがな')).length, 1)
   assert.equal(starters.filter((t) => matchesSkill(t, 'ＴＯＤＯ')).length, 1)
   assert(matchesSkill(sample, 'N1 study'))

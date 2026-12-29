@@ -11,6 +11,8 @@ const roots = [
   'lucide-react',
   'dompurify',
   'marked',
+  'katex',
+  'highlight.js',
   'zod',
   'ai',
   '@ai-sdk/openai',

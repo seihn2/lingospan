@@ -2,6 +2,24 @@ import type { EditSession } from './edit-session'
 let writer: EditSession | undefined
 import { ShortTranslations } from './short-translations'
 const recentTranslations = new ShortTranslations()
+import { CodexStandby } from '../harness/codex-standby'
+const standby = new CodexStandby()
+import { VoiceRelay } from './voice-relay'
+import { maxRead } from '../shared/voice'
+const reader = new VoiceRelay((owner, event) => windows.send(owner, event))
+const quickMedia = new Map<string, import('../shared/answer').ReplyAsset[]>()
+function stopReading(clear = false) {
+  if (clear) {
+    reader.shutdown()
+    quickMedia.clear()
+  } else reader.stop()
+  windows?.send('quick', { type: 'stopReading', clear })
+  windows?.send('desk', { type: 'stopReading', clear })
+}
+function primeCodex() {
+  if (!quitting && db.settings.warmCodex !== false && db.settings.engine.startsWith('codex'))
+    void standby.prime(db.runtime())
+}
 import { Lexicon } from './lexicon'
 import {
   scope,
@@ -37,7 +55,7 @@ import {
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { reusableIntent, type Skill } from '../shared/skills'
-import { combineSkills } from '../shared/templates'
+import { combineSkills, jyutpingStarter } from '../shared/templates'
 import {
   Library,
   generateSkill,
@@ -472,6 +490,10 @@ async function journalCommand(name: keyof Commands, data: unknown) {
       }
       if (req.remove) inactiveCaptions.delete(req.remove)
       recentTranslations.clear()
+      if (previous !== current) {
+        standby.clear()
+        stopReading(true)
+      }
       windows.selection.dismiss()
       painter.close()
       if (quick) windows.control('quick', 'close')
@@ -502,6 +524,8 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       name === 'window' ||
       (view === 'quick' &&
         [
+          'voiceStart',
+          'voiceClose',
           'quickInit',
           'quickReady',
           'editSelection',
@@ -519,6 +543,24 @@ async function command(view: View, name: keyof Commands, data: unknown) {
   )
     throw new Error('INPUT')
   switch (name) {
+    case 'voiceStart': {
+      if (view !== 'desk' && view !== 'quick') throw Error('INPUT')
+      const req = validate(
+        z
+          .object({
+            id: z.uuid(),
+            engine: z.enum(['codex-app', 'codex-cli']),
+            text: z.string().trim().min(1).max(maxRead),
+            cantonese: z.boolean()
+          })
+          .strict(),
+        data
+      )
+      windows.send(view === 'desk' ? 'quick' : 'desk', { type: 'stopReading' })
+      return reader.start(view, req)
+    }
+    case 'voiceClose':
+      return reader.stop(view, validate(z.uuid(), data))
     case 'lookup': {
       const text = validate(z.string().trim().min(1).max(512), data)
       lexicon ??= new Lexicon(
@@ -663,6 +705,10 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       const [thread] = validate(historySchema, [data])
       sameProject(thread.scope)
       windows.show()
+      for (const turn of thread.turns) {
+        const media = quickMedia.get(turn.id)
+        if (media) desk({ type: 'replyMedia', id: turn.id, media })
+      }
       desk({ type: 'handoff', thread })
       windows.control('quick', 'close')
       return
@@ -747,6 +793,8 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         windows.show()
         desk({ type: 'picked', action: choice.action, text, skill: choice.skill })
       } else {
+        quickMedia.clear()
+        reader.stop('quick')
         writer?.dispose()
         writer = canEdit ? edit : undefined
         writer?.capture(text)
@@ -797,11 +845,20 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         ['engine', 'baseURL', 'protocol', 'target'].some(
           (key) => args.settings[key as 'engine'] !== db.settings[key as 'engine']
         )
+      const redoWarm =
+        changed ||
+        db.settings.warmCodex !== args.settings.warmCodex ||
+        db.settings.autoSelection !== args.settings.autoSelection
       const modeChanged = args.settings.captionEngine !== db.settings.captionEngine
       db.save(args.settings, args.key)
       recentTranslations.clear()
       if ((modeChanged || (changed && !engine)) && liveTranslation) changeSubtitles(false)
       windows.configure(db.settings, prompt)
+      if (redoWarm) {
+        standby.clear()
+        primeCodex()
+        stopReading(true)
+      }
       return state()
     }
     case 'remember':
@@ -819,6 +876,16 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       }
       const ctrl = new AbortController()
       running.set(view, { id, ctrl })
+      let mediaAttached = false
+      config.onMedia = (media) => {
+        if (ctrl.signal.aborted || running.get(view)?.id !== id) return
+        mediaAttached = true
+        if (view === 'quick') {
+          if (quickMedia.size >= 2) quickMedia.delete(quickMedia.keys().next().value!)
+          quickMedia.set(id, media)
+        }
+        windows.send(view, { type: 'replyMedia', id, media })
+      }
       const done = (error?: string) => {
         if (running.get(view)?.id !== id) return
         running.delete(view)
@@ -853,6 +920,12 @@ async function command(view: View, name: keyof Commands, data: unknown) {
           windows.send(view, { type: 'delta', id, text: cached.text })
           return
         }
+        if (
+          rules === jyutpingStarter.instructions &&
+          config.engine.startsWith('codex') &&
+          db.settings.warmCodex !== false
+        )
+          reader.warmPlayback()
         const answer = await runTask(
           config,
           input,
@@ -862,7 +935,8 @@ async function command(view: View, name: keyof Commands, data: unknown) {
           },
           ctrl.signal,
           transmit,
-          rules
+          rules,
+          db.settings.warmCodex !== false && config.engine === db.settings.engine ? standby : undefined
         )
         if (
           view === 'quick' &&
@@ -877,7 +951,7 @@ async function command(view: View, name: keyof Commands, data: unknown) {
           running.get(view)?.id === id
         )
           await writer.prepare(id, quick.text, answer)
-        if (token && actual && !ctrl.signal.aborted)
+        if (token && actual && !mediaAttached && !ctrl.signal.aborted)
           recentTranslations.put(token, { ...actual, text: answer })
       }
       void run().then(
@@ -982,6 +1056,8 @@ async function command(view: View, name: keyof Commands, data: unknown) {
 async function start() {
   db = new Storage()
   const endSelection = () => {
+    standby.clear()
+    stopReading(true)
     recentTranslations.clear()
     windows?.selection.dismiss()
     if (quick) windows.control('quick', 'close')
@@ -989,27 +1065,36 @@ async function start() {
   powerMonitor.on('lock-screen', endSelection)
   powerMonitor.on('suspend', endSelection)
   library = new Library(join(app.getPath('userData'), 'skills'))
-  windows = new Windows(db, () => {
-    writer?.dispose()
-    writer = undefined
-    quick = null
-    running.get('quick')?.ctrl.abort()
-    running.delete('quick')
-  })
+  windows = new Windows(
+    db,
+    () => {
+      reader.stop('quick')
+      quickMedia.clear()
+      writer?.dispose()
+      writer = undefined
+      quick = null
+      running.get('quick')?.ctrl.abort()
+      running.delete('quick')
+    },
+    primeCodex
+  )
   await refreshLibrary()
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
   setCliProxyResolver((url) => session.defaultSession.resolveProxy(url))
   ipcMain.handle('lingospan:command', async (evt, name, data) => {
-    const view = windows.isAllowed(evt.sender)
-    if (!view || evt.senderFrame !== evt.sender.mainFrame) return { ok: false, error: 'INPUT' }
+    if (evt.senderFrame !== evt.sender.mainFrame) return { ok: false, error: 'INPUT' }
     try {
+      if (reader.isWorker(evt.sender)) return { ok: true, value: await reader.command(name, data) }
+      const view = windows.isAllowed(evt.sender)
+      if (!view) throw Error('INPUT')
       return { ok: true, value: await command(view, name, data) }
     } catch (e) {
       return { ok: false, error: errorCode(e) }
     }
   })
   windows.start()
+  if (!db.configError) primeCodex()
   painter = new ScreenService(windows, db, transmit)
   painter.start()
   app.on('activate', () => windows.show())
@@ -1017,6 +1102,8 @@ async function start() {
   app.on('before-quit', () => {
     if (quitting) return
     quitting = true
+    reader.shutdown()
+    standby.clear()
     writer?.dispose()
     lexicon?.close()
     transfer?.abort()

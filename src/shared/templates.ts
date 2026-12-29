@@ -65,8 +65,17 @@ export const starters: Starter[] = [
     keywords: '論證 分析 逻辑 邏輯 证据 研究 paper',
     instructions:
       '指出作者的中心论点，再逐项列出对应的原文证据。分清事实与推断，标明缺失的前提、其他可能解释和最值得补查的证据。不要把文中没有的内容当成事实。'
+  },
+  {
+    title: '粤拼跟读',
+    label: '看港式口语和声调，点一句听粤语',
+    tier: 'quick',
+    keywords: '粵拼 粵語 粤语 廣東話 发音 發音 香港 跟讀 jyutping cantonese 声调 读音',
+    instructions:
+      '將每個句子寫成三行。第一行是繁體中文書面語，第二行是自然的香港粵語口語，第三行按第二行逐字寫香港語言學學會粵拼，每個音節以 1 至 6 的數字標聲調，以空格分開。保留意思、語氣和人名。每組之間空一行，組內不空行。只輸出這三行一組的正文，不加標題、標籤、Markdown 或播放連結。'
   }
 ]
+export const jyutpingStarter = starters[8]
 export function matchesSkill(item: SkillRef | Starter, query: string) {
   const text = (
     'name' in item ? [item.title, item.name, item.description] : [item.title, item.label, item.keywords]

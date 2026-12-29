@@ -17,5 +17,15 @@ export default defineConfig({
     }
   },
   preload: {},
-  renderer: { plugins: [react()] }
+  renderer: {
+    plugins: [react()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          reader: resolve('src/renderer/reader.html')
+        }
+      }
+    }
+  }
 })

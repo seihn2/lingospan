@@ -423,6 +423,27 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                     {forTasks(engine)}
                   </>
                 )}
+                {engine.startsWith('codex') && (
+                  <p className="lead">
+                    点击回答下方的小喇叭，会使用当前 Codex
+                    账号朗读这条回答，可能消耗额度。无需打开麦克风。
+                  </p>
+                )}
+                {engine.startsWith('codex') && (
+                  <div className="option">
+                    <div>
+                      <b>预热 Codex</b>
+                      <p>
+                        提前准备翻译会话，每次独立回答，空闲两分钟后退出。使用粤拼跟读时会提前加载播放器，点播放才请求语音。
+                      </p>
+                    </div>
+                    <Toggle
+                      label="预热 Codex"
+                      on={prefs.warmCodex !== false}
+                      change={(warmCodex) => amend({ warmCodex })}
+                    />
+                  </div>
+                )}
                 {engine.startsWith('codex') &&
                   toggle(
                     'Codex Fast',
@@ -446,6 +467,19 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                     <option value="responses">Responses</option>
                   </select>
                 </label>
+                {prefs.protocol === 'chat' && (
+                  <div className="option">
+                    <div>
+                      <b>让模型随回答返回语音</b>
+                      <p>仅用于支持音频输出的 Chat Completions 模型。会使用额外额度，不支持时请关闭。</p>
+                    </div>
+                    <Toggle
+                      label="让模型随回答返回语音"
+                      on={!!prefs.receiveAudio}
+                      change={(receiveAudio) => amend({ receiveAudio })}
+                    />
+                  </div>
+                )}
                 <label>
                   基础地址
                   <input
