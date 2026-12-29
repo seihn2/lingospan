@@ -35,6 +35,7 @@ async function main() {
     const selected = new Promise((resolve, reject) => {
       let output = ''
       fixture.stdout.on('data', (data) => {
+        process.stdout.write(data)
         output += String(data)
         if (output.includes('DRAG_OK')) resolve()
       })
