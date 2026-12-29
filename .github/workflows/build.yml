@@ -49,6 +49,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Text helper did not start' }
           & ./dist/win-unpacked/resources/native/system-audio-capture.exe --self-test
           if ($LASTEXITCODE -ne 0) { throw 'Audio helper self-test failed' }
+      - name: Verify native drag selection on the packaged Windows app
+        if: runner.os == 'Windows'
+        timeout-minutes: 4
+        run: node scripts/selection-windows.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: LingoSpan-${{ matrix.task }}
