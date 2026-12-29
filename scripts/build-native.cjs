@@ -4,7 +4,8 @@ const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 
 if (process.platform === 'win32') require('./build-windows-native.cjs')
-else if (process.platform !== 'darwin') throw new Error('Native audio builds require macOS or Windows x64.')
+else if (process.platform !== 'darwin')
+  throw new Error('Native audio builds require macOS or Windows x64.')
 
 if (process.platform === 'darwin') {
   const projectDir = resolve(__dirname, '..')
@@ -57,10 +58,29 @@ if (process.platform === 'darwin') {
       { cwd: projectDir, stdio: 'inherit', timeout: 120000 }
     )
     const ocr = join(projectDir, 'resources/native/system-text')
-    execFileSync('xcrun', ['swiftc','-O','-target',target,'-framework','Vision','-framework','CoreGraphics',
-      join(projectDir,'resources/native/SystemText.swift'),'-o',ocr], {cwd:projectDir,stdio:'inherit',timeout:180000})
-    chmodSync(ocr,0o755)
-    execFileSync('/usr/bin/codesign',['--force','--sign','-',ocr],{cwd:projectDir,stdio:'inherit',timeout:30000})
+    execFileSync(
+      'xcrun',
+      [
+        'swiftc',
+        '-O',
+        '-target',
+        target,
+        '-framework',
+        'Vision',
+        '-framework',
+        'CoreGraphics',
+        join(projectDir, 'resources/native/SystemText.swift'),
+        '-o',
+        ocr
+      ],
+      { cwd: projectDir, stdio: 'inherit', timeout: 180000 }
+    )
+    chmodSync(ocr, 0o755)
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', ocr], {
+      cwd: projectDir,
+      stdio: 'inherit',
+      timeout: 30000
+    })
     chmodSync(output, 0o755)
     // The package signer replaces this development-only ad-hoc signature using
     // the same stable identity as the parent LingoSpan application.

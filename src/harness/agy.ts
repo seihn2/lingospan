@@ -94,8 +94,7 @@ function probeProxy(port: number, signal: AbortSignal): Promise<void> {
 async function agyEnvironment(signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
   const env = childEnvironment('agy')
   for (const key of Object.keys(env)) {
-    if (/^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS)$/i.test(key))
-      delete env[key]
+    if (/^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS)$/i.test(key)) delete env[key]
   }
   if (process.platform !== 'win32') return localCliEnvironment(env, 'https://' + cloudCodeHost)
 
@@ -191,8 +190,7 @@ function modelOption(value: unknown): RpcObject {
     ? (value
         .map(object)
         .find(
-          (option) =>
-            option.type === 'select' && (option.category === 'model' || option.id === 'model')
+          (option) => option.type === 'select' && (option.category === 'model' || option.id === 'model')
         ) ?? {})
     : {}
 }
@@ -205,8 +203,7 @@ function modelIds(value: unknown): string[] {
   const models = entries
     .map(({ value }) => value)
     .filter(
-      (id): id is string =>
-        typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(id)
+      (id): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(id)
     )
   return [...new Set(models)].slice(0, 100)
 }
@@ -371,14 +368,7 @@ async function agySession(
     ) {
       throw new Error(loginError)
     }
-    if (
-      [
-        loginError,
-        modelError,
-        'CLI_EMPTY',
-        'CLI_MISSING'
-      ].includes(message)
-    ) {
+    if ([loginError, modelError, 'CLI_EMPTY', 'CLI_MISSING'].includes(message)) {
       throw error
     }
     throw new Error(failureCode)
@@ -421,8 +411,7 @@ export async function answerWithAgyCli(request: AgyCliRequest): Promise<string> 
 export async function inspectAgyCli(signal: AbortSignal): Promise<AgyCliInspection> {
   signal.throwIfAborted()
   const executable = await agyExecutable()
-  if (!executable)
-    return { installed: false, authorized: 'unknown', error: 'CLI_MISSING' }
+  if (!executable) return { installed: false, authorized: 'unknown', error: 'CLI_MISSING' }
   try {
     const { version, models } = await withAgySession(executable, tmpdir(), signal)
     // An ACP session can start with cached credentials while a model request still needs

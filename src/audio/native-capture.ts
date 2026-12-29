@@ -62,13 +62,7 @@ export function nativeSystemAudioHelperPath(): string {
   if (process.platform === 'win32') {
     return app.isPackaged
       ? join(process.resourcesPath, 'native', 'system-audio-capture.exe')
-      : join(
-          app.getAppPath(),
-          'resources',
-          'native',
-          `win-${process.arch}`,
-          'system-audio-capture.exe'
-        )
+      : join(app.getAppPath(), 'resources', 'native', `win-${process.arch}`, 'system-audio-capture.exe')
   }
   return app.isPackaged
     ? join(process.resourcesPath, 'native', 'system-audio-capture')
@@ -104,8 +98,7 @@ export class NativeSystemAudioCapture {
     if (!id) return Promise.reject(new NativeSystemAudioError('invalid-request'))
     if (
       this.dependencies.platform !== 'win32' &&
-      (this.dependencies.platform !== 'darwin' ||
-        !supportsAudioTap(this.dependencies.systemVersion()))
+      (this.dependencies.platform !== 'darwin' || !supportsAudioTap(this.dependencies.systemVersion()))
     )
       return Promise.reject(new NativeSystemAudioError('unsupported'))
     if (this.owner?.requestId === id && !this.owner.terminal) return this.owner.promise
@@ -142,9 +135,7 @@ export class NativeSystemAudioCapture {
   }
 
   isCurrent(requestId: string): boolean {
-    return (
-      this.owner?.requestId === parseNativeSystemAudioRequestId(requestId) && !this.owner?.terminal
-    )
+    return this.owner?.requestId === parseNativeSystemAudioRequestId(requestId) && !this.owner?.terminal
   }
 
   activate(requestId: string): boolean {
@@ -188,26 +179,22 @@ export class NativeSystemAudioCapture {
       this.fail(owner, 'helper-missing')
       return
     }
-    const child = this.dependencies.spawn(
-      path,
-      ['--capture', '--parent-pid', String(process.pid)],
-      {
-        cwd: dirname(path),
-        shell: false,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        ...(this.dependencies.platform === 'win32' ? { windowsHide: true } : {}),
-        env:
-          this.dependencies.platform === 'win32'
-            ? Object.fromEntries(
-                ['SystemRoot', 'WINDIR', 'TEMP', 'TMP']
-                  .filter((key) => process.env[key] !== undefined)
-                  .map((key) => [key, process.env[key]])
-              )
-            : process.env.LANG
-              ? { LANG: process.env.LANG }
-              : {}
-      }
-    ) as ChildProcessWithoutNullStreams
+    const child = this.dependencies.spawn(path, ['--capture', '--parent-pid', String(process.pid)], {
+      cwd: dirname(path),
+      shell: false,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      ...(this.dependencies.platform === 'win32' ? { windowsHide: true } : {}),
+      env:
+        this.dependencies.platform === 'win32'
+          ? Object.fromEntries(
+              ['SystemRoot', 'WINDIR', 'TEMP', 'TMP']
+                .filter((key) => process.env[key] !== undefined)
+                .map((key) => [key, process.env[key]])
+            )
+          : process.env.LANG
+            ? { LANG: process.env.LANG }
+            : {}
+    }) as ChildProcessWithoutNullStreams
     owner.child = child
     owner.startupTimer = setTimeout(() => this.fail(owner, 'startup-timeout'), 30000)
     owner.startupTimer.unref()
@@ -267,8 +254,7 @@ export class NativeSystemAudioCapture {
         }
         if (owner.ready) throw new NativeSystemAudioError('protocol-error')
         if (message.type === 'stage') {
-          if (owner.seenStages.has(message.stage))
-            throw new NativeSystemAudioError('protocol-error')
+          if (owner.seenStages.has(message.stage)) throw new NativeSystemAudioError('protocol-error')
           owner.seenStages.add(message.stage)
           // Stages are diagnostics only. They never resolve start or extend its deadline.
           try {

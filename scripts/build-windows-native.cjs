@@ -15,19 +15,59 @@ const source = join(root, 'resources', 'native', 'windows')
 const build = join(root, 'artifacts', 'native-audio', 'win-x64')
 const output = join(root, 'resources', 'native', 'win-x64')
 mkdirSync(output, { recursive: true })
-const vswhere = join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+const vswhere = join(
+  process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+  'Microsoft Visual Studio',
+  'Installer',
+  'vswhere.exe'
+)
 let cmake = 'cmake'
 if (existsSync(vswhere)) {
-  const install = execFileSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.CMake.Project', '-property', 'installationPath'], { encoding: 'utf8', windowsHide: true }).trim()
-  const bundled = join(install, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe')
+  const install = execFileSync(
+    vswhere,
+    [
+      '-latest',
+      '-products',
+      '*',
+      '-requires',
+      'Microsoft.VisualStudio.Component.VC.CMake.Project',
+      '-property',
+      'installationPath'
+    ],
+    { encoding: 'utf8', windowsHide: true }
+  ).trim()
+  const bundled = join(
+    install,
+    'Common7',
+    'IDE',
+    'CommonExtensions',
+    'Microsoft',
+    'CMake',
+    'CMake',
+    'bin',
+    'cmake.exe'
+  )
   if (install && existsSync(bundled)) cmake = bundled
 }
 const options = { cwd: root, stdio: 'inherit', windowsHide: true, shell: false }
-execFileSync(cmake, [
-  '--fresh', '-S', source, '-B', build, '-A', 'x64',
-  `-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=${output}`
-], { ...options, timeout: 120000 })
-execFileSync(cmake, ['--build', build, '--config', 'Release', '--parallel'], { ...options, timeout: 180000 })
+execFileSync(
+  cmake,
+  [
+    '--fresh',
+    '-S',
+    source,
+    '-B',
+    build,
+    '-A',
+    'x64',
+    `-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=${output}`
+  ],
+  { ...options, timeout: 120000 }
+)
+execFileSync(cmake, ['--build', build, '--config', 'Release', '--parallel'], {
+  ...options,
+  timeout: 180000
+})
 if (!existsSync(join(output, 'system-audio-capture.exe')))
   throw new Error('The Windows x64 audio helper is missing after build.')
 console.log('[build-native] built Windows x64 WASAPI audio helper')

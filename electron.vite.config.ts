@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: { build: { rollupOptions: {
-    input: { index: resolve('src/main/index.ts'), recognizer: resolve('src/audio/recognizer.ts') },
+    input: { index: resolve('src/main/index.ts'), recognizer: resolve('src/audio/recognizer.ts'), interpreter: resolve('src/audio/interpreter.ts') },
     external: ['sherpa-onnx-node', 'selection-hook']
   } } },
   preload: {},

@@ -1,10 +1,10 @@
 {
   "welcome": "今天想先看点什么？",
-  "subtitle": "选中文本，或播放视频开启字幕，都能在这里继续提问。",
+  "subtitle": "划词、全屏翻译和视频字幕，都可以在这里直接使用。",
   "selectionTitle": "划词浮条",
-  "selectionGuide": "需先开启，在其他应用选中文字后会出现浮条。",
+  "selectionGuide": "选中文字，松开鼠标就能翻译或提问。",
   "captionsTitle": "视频字幕",
-  "captionsGuide": "把播放中的视频声音转成字幕。",
+  "captionsGuide": "把正在播放的声音直接变成字幕。",
   "emptyComposer": "粘贴文字，或直接输入问题",
   "contextComposer": "针对这段选文继续提问",
   "privacy": "选中后不会自动上传，点击具体操作后，内容才会交给当前模型。",
@@ -23,5 +23,9 @@
   "stop": "停止",
   "settings": "设置",
   "switchModel": "切换模型",
-  "searchHistory": "搜索历史"
+  "searchHistory": "搜索历史",
+  "screenGuide": "译文显示在原位，照样能操作底下的窗口。",
+  "selectionManual": "Windows 先选字，指针留在原窗口再按快捷键，Mac 选字后按快捷键。",
+  "screenOnce": "只翻译这一次，不会改变已保存的语言和要求，屏幕变化后记得重新刷新。",
+  "customTarget": "输入任意语言或变体，比如巴西葡萄牙语"
 }

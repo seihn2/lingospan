@@ -18,8 +18,7 @@ export const NATIVE_SYSTEM_AUDIO_ERROR_CODES = [
 
 export type NativeSystemAudioErrorCode = (typeof NATIVE_SYSTEM_AUDIO_ERROR_CODES)[number]
 export type NativeSystemAudioStartResult =
-  | { ok: true; requestId: string }
-  | { ok: false; error: NativeSystemAudioErrorCode }
+  { ok: true; requestId: string } | { ok: false; error: NativeSystemAudioErrorCode }
 
 export interface NativeSystemAudioDiagnostics {
   requestId: string

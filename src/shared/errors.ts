@@ -1,4 +1,4 @@
-const messages: Record<string,string> = {
+const messages: Record<string, string> = {
   AGY_PROXY_UNAVAILABLE: '请先启动 v2rayN 并检查本机代理。为避免直连，已停止启动 agy。',
   AGY_LOGIN_REQUIRED: '请在终端完成 agy 登录或账号验证，再重试。',
   CLAUDE_LOGIN_REQUIRED: '请在终端运行 claude 并登录后重试。',
@@ -35,6 +35,7 @@ const messages: Record<string,string> = {
   HISTORY: '无法读取或保存本机对话记录。',
   EXPORT: '导出失败，请选择其他保存位置。',
   WAV_FORMAT: '请使用 16 kHz、16 位、单声道的 PCM WAV 文件。',
+  LOCAL_TRANSLATION: '本机翻译未能完成。请检查语言包。原文将继续转写，不会自动切换到在线服务。',
   TRANSLATION_FORMAT: '译文没有保留行号，已保留原文。请更换模型或缩短文字后重试。',
   TRANSLATION_BACKLOG: '译文等待过久，已暂停传译，原文转写继续。',
   SCREEN_CAPTURE: '获取屏幕失败。请检查屏幕录制权限及显示器连接。',
@@ -53,4 +54,6 @@ export function errorCode(e: unknown, fallback = 'INTERNAL') {
   const code = e instanceof Error ? e.message : String(e)
   return Object.hasOwn(messages, code) ? code : fallback
 }
-export function message(code: string) { return messages[errorCode(code)] }
+export function message(code: string) {
+  return messages[errorCode(code)]
+}

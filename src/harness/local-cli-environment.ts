@@ -42,11 +42,11 @@ export async function localCliEnvironment(env: NodeJS.ProcessEnv, url: string) {
     return prepared
   const first = (await systemProxy(url)).split(';', 1)[0].trim()
   if (/^DIRECT$/i.test(first)) return prepared
-  const match =
-    /^(PROXY|HTTP|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+(\[[a-f0-9:]+\]|[\w.-]+):(\d{1,5})$/i.exec(first)
+  const match = /^(PROXY|HTTP|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+(\[[a-f0-9:]+\]|[\w.-]+):(\d{1,5})$/i.exec(
+    first
+  )
   // A malformed mandatory proxy must not become an accidental direct request.
-  if (!match || Number(match[3]) < 1 || Number(match[3]) > 65535)
-    throw new Error('CLI_PROXY_UNAVAILABLE')
+  if (!match || Number(match[3]) < 1 || Number(match[3]) > 65535) throw new Error('CLI_PROXY_UNAVAILABLE')
   const kind = match[1].toUpperCase()
   const scheme =
     kind === 'HTTPS'

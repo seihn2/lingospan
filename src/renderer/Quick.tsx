@@ -1,107 +1,221 @@
-import {useEffect, useRef, useState} from 'react'
-import {ArrowUp, ChevronDown, ExternalLink, RotateCw, Square, X} from 'lucide-react'
-import {labels, engines, actionTitles, MAX_HISTORY, MAX_INSTRUCTION, type Engine, type Turn} from '../shared/types'
-import type {QuickSelection} from '../shared/events'
-import {message,errorCode} from '../shared/errors'
-import {CopyButton, IconButton, Markdown, useBridge} from './ui'
-import {iconUrl,palette} from './theme'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, ChevronDown, ExternalLink, RotateCw, Square, X } from 'lucide-react'
+import {
+  labels,
+  engines,
+  actionTitles,
+  MAX_HISTORY,
+  MAX_INSTRUCTION,
+  type Engine,
+  type Turn
+} from '../shared/types'
+import type { QuickSelection } from '../shared/events'
+import { message, errorCode } from '../shared/errors'
+import { CopyButton, IconButton, Markdown, useBridge } from './ui'
+import { iconUrl, palette } from './theme'
 
-const call=window.span.call
+const call = window.span.call
 export function Quick() {
-  const [context,set]=useState<QuickSelection>()
-  const [turns,history]=useState<Turn[]>([])
-  const [engine,select]=useState<Engine>('codex-app')
-  const [text,draft]=useState('')
-  const [active,busy]=useState('')
-  const [prompt,ask]=useState(false)
-  const input=useRef<HTMLInputElement>(null)
-  const box=useRef<HTMLDivElement>(null)
-  const last=turns.at(-1)
-  const sticky=useRef(true)
-  function patch(id:string,fn:(q:Turn)=>Turn) {history(prev=>prev.map(q=>q.id===id?fn(q):q))}
-  function complete(id:string,error?:string) {
-    busy(prev=>prev===id?'':prev)
-    patch(id,q=>({...q,state:error==='ABORT'?'stopped':error?'failed':'done',error}))
+  const [context, set] = useState<QuickSelection>()
+  const [turns, history] = useState<Turn[]>([])
+  const [engine, select] = useState<Engine>('codex-app')
+  const [text, draft] = useState('')
+  const [active, busy] = useState('')
+  const [prompt, ask] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const last = turns.at(-1)
+  const sticky = useRef(true)
+  function patch(id: string, fn: (q: Turn) => Turn) {
+    history((prev) => prev.map((q) => (q.id === id ? fn(q) : q)))
   }
-  function start(q:QuickSelection,backend:Engine,previous:Turn[],instruction:string,initial=false) {
-    const id=crypto.randomUUID()
-    const action=initial?q.action:'ask'
-    const skill=initial?q.skill:undefined
-    const question=skill?.title||instruction||actionTitles[action]
-    const source={kind:'selection' as const,text:q.text}
-    const turn:Turn={
-      id,question,action,source:previous.length?undefined:source,skill:skill?.name,
-      engine:backend,model:q.settings.models[backend],instruction,answer:'',created:Date.now(),state:'streaming'
+  function complete(id: string, error?: string) {
+    busy((prev) => (prev === id ? '' : prev))
+    patch(id, (q) => ({ ...q, state: error === 'ABORT' ? 'stopped' : error ? 'failed' : 'done', error }))
+  }
+  function start(
+    q: QuickSelection,
+    backend: Engine,
+    previous: Turn[],
+    instruction: string,
+    initial = false
+  ) {
+    const id = crypto.randomUUID()
+    const action = initial ? q.action : 'ask'
+    const skill = initial ? q.skill : undefined
+    const question = skill?.title || instruction || actionTitles[action]
+    const source = { kind: 'selection' as const, text: q.text }
+    const turn: Turn = {
+      id,
+      question,
+      action,
+      source: previous.length ? undefined : source,
+      skill: skill?.name,
+      engine: backend,
+      model: q.settings.models[backend],
+      instruction,
+      answer: '',
+      created: Date.now(),
+      state: 'streaming'
     }
-    history([...previous,turn])
+    history([...previous, turn])
     busy(id)
     draft('')
     ask(false)
-    sticky.current=true
-    void call('start',{id,engine:backend,task:{action,source,instruction,skill:skill?.name,
-      history:previous.filter(t=>t.state==='done').slice(-MAX_HISTORY).map(t=>({question:t.question,answer:t.answer}))
-    }}).catch(e=>complete(id,errorCode(e)))
+    sticky.current = true
+    void call('start', {
+      id,
+      engine: backend,
+      task: {
+        action,
+        source,
+        instruction,
+        skill: skill?.name,
+        history: previous
+          .filter((t) => t.state === 'done')
+          .slice(-MAX_HISTORY)
+          .map((t) => ({ question: t.question, answer: t.answer }))
+      }
+    }).catch((e) => complete(id, errorCode(e)))
   }
-  function present(payload:QuickSelection) {
+  function present(payload: QuickSelection) {
     set(payload)
     palette(payload.settings)
     select(payload.settings.engine)
     history([])
     draft('')
-    if(payload.action==='ask'&&!payload.skill) {
+    if (payload.action === 'ask' && !payload.skill) {
       ask(true)
-      requestAnimationFrame(()=>input.current?.focus())
-    } else start(payload,payload.settings.engine,[],'',true)
+      requestAnimationFrame(() => input.current?.focus())
+    } else start(payload, payload.settings.engine, [], '', true)
   }
-  useEffect(()=>{
-    let current=true
-    void call('quickInit').then(v=>{if(current&&v)present(v)})
-    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')void call('window','close')}
-    window.addEventListener('keydown',key)
-    return ()=>{current=false;window.removeEventListener('keydown',key)}
-  },[])
-  useBridge(e=>{
-    if(e.type==='quick') present(e.payload)
-    if(e.type==='delta')patch(e.id,q=>({...q,answer:q.answer+e.text}))
-    if(e.type==='finish')complete(e.id,e.error)
+  useEffect(() => {
+    let current = true
+    void call('quickInit').then((v) => {
+      if (current && v) present(v)
+    })
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') void call('window', 'close')
+    }
+    window.addEventListener('keydown', key)
+    return () => {
+      current = false
+      window.removeEventListener('keydown', key)
+    }
+  }, [])
+  useBridge((e) => {
+    if (e.type === 'quick') present(e.payload)
+    if (e.type === 'delta') patch(e.id, (q) => ({ ...q, answer: q.answer + e.text }))
+    if (e.type === 'finish') complete(e.id, e.error)
   })
-  useEffect(()=>{if(sticky.current&&box.current)box.current.scrollTop=box.current.scrollHeight},[turns])
-  if(!context)return null
-  const q=context
-  const submit=()=>{if(!active&&text.trim())start(q,engine,turns,text.trim())}
-  const again=()=>{if(!active&&last)start(q,engine,turns.slice(0,-1),last.instruction,turns.length===1)}
-  const handoff=()=>call('handoff',{id:crypto.randomUUID(),title:q.text.replace(/\s+/g,' ').slice(0,48),turns,updated:Date.now()})
-  return <div className="quick">
-    <header><img src={iconUrl(q.settings.accent)}/><strong>{q.skill?.title||actionTitles[q.action]}</strong>
-      <div className="grow"/>
-      <button disabled={!last||!!active} onClick={handoff}><ExternalLink/>在主窗口继续</button>
-      <IconButton label="关闭" onClick={()=>call('window','close')}><X/></IconButton>
-    </header>
-    <details className="quote"><summary>{q.text.slice(0,120)}</summary><div>{q.text}</div></details>
-    <div className="quickText" ref={box} onScroll={e=>{const el=e.currentTarget;sticky.current=el.scrollHeight-el.scrollTop-el.clientHeight<50}}>
-      {prompt&&<p>你想了解这段文字的什么内容？</p>}
-      {turns.map((t,i)=><div className="turn" key={t.id}>
-        {t.instruction&&<div className="user">{t.instruction}</div>}
-        {t.answer&&<Markdown text={t.answer}/>}
-        {t.state==='streaming'&&<div className="busyDots"><i/><i/><i/></div>}
-        {t.error&&<div className="error">{message(t.error)}</div>}
-        {t.state!=='streaming'&&<div className="quickActions">
-          {t.answer&&<CopyButton text={t.answer}/>}
-          {i===turns.length-1&&<button className="textAction" onClick={again}><RotateCw/>{engine===t.engine?'重试':'换模型重答'}</button>}
-        </div>}
-      </div>)}
-    </div>
-    <footer>
-      <div className="quickModel">
-        <select value={engine} disabled={!!active} aria-label="划词模型" onChange={e=>select(e.target.value as Engine)}>
-          {engines.map(e=><option key={e} value={e} disabled={e==='api'&&!q.settings.baseURL}>{labels[e]}</option>)}
-        </select>
-        <ChevronDown/>
+  useEffect(() => {
+    if (sticky.current && box.current) box.current.scrollTop = box.current.scrollHeight
+  }, [turns])
+  if (!context) return null
+  const q = context
+  const submit = () => {
+    if (!active && text.trim()) start(q, engine, turns, text.trim())
+  }
+  const again = () => {
+    if (!active && last) start(q, engine, turns.slice(0, -1), last.instruction, turns.length === 1)
+  }
+  const handoff = () =>
+    call('handoff', {
+      id: crypto.randomUUID(),
+      title: q.text.replace(/\s+/g, ' ').slice(0, 48),
+      turns,
+      updated: Date.now()
+    })
+  return (
+    <div className="quick">
+      <header>
+        <img src={iconUrl(q.settings.accent)} />
+        <strong>{q.skill?.title || actionTitles[q.action]}</strong>
+        <div className="grow" />
+        <button disabled={!last || !!active} onClick={handoff}>
+          <ExternalLink />
+          在主窗口继续
+        </button>
+        <IconButton label="关闭" onClick={() => call('window', 'close')}>
+          <X />
+        </IconButton>
+      </header>
+      <details className="quote">
+        <summary>{q.text.slice(0, 120)}</summary>
+        <div>{q.text}</div>
+      </details>
+      <div
+        className="quickText"
+        ref={box}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50
+        }}
+      >
+        {prompt && <p>你想了解这段文字的什么内容？</p>}
+        {turns.map((t, i) => (
+          <div className="turn" key={t.id}>
+            {t.instruction && <div className="user">{t.instruction}</div>}
+            {t.answer && <Markdown text={t.answer} />}
+            {t.state === 'streaming' && (
+              <div className="busyDots">
+                <i />
+                <i />
+                <i />
+              </div>
+            )}
+            {t.error && <div className="error">{message(t.error)}</div>}
+            {t.state !== 'streaming' && (
+              <div className="quickActions">
+                {t.answer && <CopyButton text={t.answer} />}
+                {i === turns.length - 1 && (
+                  <button className="textAction" onClick={again}>
+                    <RotateCw />
+                    {engine === t.engine ? '重试' : '换模型重答'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-      <input ref={input} aria-label="继续提问" placeholder={prompt?'输入你的问题':'继续提问…'} maxLength={MAX_INSTRUCTION} value={text} onChange={e=>draft(e.target.value)}
-        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)submit()}}/>
-      {active?<IconButton className="send" label="停止生成" onClick={()=>call('cancel',active)}><Square/></IconButton>:
-        <IconButton className="send" label="发送" disabled={!text.trim()} onClick={submit}><ArrowUp/></IconButton>}
-    </footer>
-  </div>
+      <footer>
+        <div className="quickModel">
+          <select
+            value={engine}
+            disabled={!!active}
+            aria-label="划词模型"
+            onChange={(e) => select(e.target.value as Engine)}
+          >
+            {engines.map((e) => (
+              <option key={e} value={e} disabled={e === 'api' && !q.settings.baseURL}>
+                {labels[e]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </div>
+        <input
+          ref={input}
+          aria-label="继续提问"
+          placeholder={prompt ? '输入你的问题' : '继续提问…'}
+          maxLength={MAX_INSTRUCTION}
+          value={text}
+          onChange={(e) => draft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit()
+          }}
+        />
+        {active ? (
+          <IconButton className="send" label="停止生成" onClick={() => call('cancel', active)}>
+            <Square />
+          </IconButton>
+        ) : (
+          <IconButton className="send" label="发送" disabled={!text.trim()} onClick={submit}>
+            <ArrowUp />
+          </IconButton>
+        )}
+      </footer>
+    </div>
+  )
 }

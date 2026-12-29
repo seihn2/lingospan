@@ -1,5 +1,7 @@
 // Read a single BGRA frame from stdin. No clipboard, temporary images or network.
 #include <windows.h>
+#include <ole2.h>
+#include <UIAutomation.h>
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -16,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "SelectedText.h"
+
 using namespace winrt;
 using namespace Windows::Data::Json;
 using namespace Windows::Media::Ocr;
@@ -29,6 +33,7 @@ static void number(JsonObject& obj, const wchar_t* name, double value) {
 int main(int argc, char** argv) {
     try {
         init_apartment(apartment_type::multi_threaded);
+        if (argc >= 2 && std::string(argv[1]) == "--selected-text") return selectionAtCursor(argc,argv);
         auto available = OcrEngine::AvailableRecognizerLanguages();
         if (argc == 2 && std::string(argv[1]) == "--languages") {
             JsonArray tags;

@@ -34,22 +34,33 @@ export function accentVarsFromHex(hex: string): AccentVars {
     accentBorder: `rgba(${r}, ${g}, ${b}, 0.35)`
   }
 }
-export const accents=[DEFAULT_ACCENT,'#4aa3df','#7c5cff','#22c08b','#e0833b','#e0556e','#9aa3ad']
-export function shade(color:string, weight:number) {
-  const rgb=parseHexColor(color)??parseHexColor(DEFAULT_ACCENT)!
-  const end=weight<0?0:255
-  return '#'+rgb.map(v=>Math.round(v+(end-v)*Math.abs(weight)).toString(16).padStart(2,'0')).join('')
+export const accents = [DEFAULT_ACCENT, '#4aa3df', '#7c5cff', '#22c08b', '#e0833b', '#e0556e', '#9aa3ad']
+export function shade(color: string, weight: number) {
+  const rgb = parseHexColor(color) ?? parseHexColor(DEFAULT_ACCENT)!
+  const end = weight < 0 ? 0 : 255
+  return (
+    '#' +
+    rgb
+      .map((v) =>
+        Math.round(v + (end - v) * Math.abs(weight))
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')
+  )
 }
 
-export function readable(color:string,background:string,brighten:boolean) {
-  const lum=(hex:string)=>{
-    const [r,g,b]=parseHexColor(hex)!.map(x=>x/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4)
-    return r*.2126+g*.7152+b*.0722
+export function readable(color: string, background: string, brighten: boolean) {
+  const lum = (hex: string) => {
+    const [r, g, b] = parseHexColor(hex)!
+      .map((x) => x / 255)
+      .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+    return r * 0.2126 + g * 0.7152 + b * 0.0722
   }
-  const base=lum(background)
-  for(let i=0;i<=20;i++) {
-    const next=shade(color,(brighten?1:-1)*i/20)
-    if((Math.max(lum(next),base)+.05)/(Math.min(lum(next),base)+.05)>=4.65) return next
+  const base = lum(background)
+  for (let i = 0; i <= 20; i++) {
+    const next = shade(color, ((brighten ? 1 : -1) * i) / 20)
+    if ((Math.max(lum(next), base) + 0.05) / (Math.min(lum(next), base) + 0.05) >= 4.65) return next
   }
-  return brighten?'#ffffff':'#000000'
+  return brighten ? '#ffffff' : '#000000'
 }
