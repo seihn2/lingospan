@@ -40,3 +40,17 @@ export function placeBar(
   const preferred = point.y + 16 + h > area.y + area.height - 6 ? point.y - h - 22 : point.y + 16
   return { x, y: clamp(preferred, area.y + 6, area.y + area.height - h - 6) }
 }
+
+export const barWidth = 456,
+  barHeight = 56
+export function fitSkillBar(area: { width: number; height: number }, pins: number, open: boolean) {
+  const available = Math.max(260, area.width - 12)
+  if (open)
+    return {
+      width: Math.min(444, available),
+      height: Math.max(150, Math.min(458, area.height - 12)),
+      count: 0
+    }
+  const count = Math.min(3, pins, Math.max(0, Math.floor((available - barWidth) / 84)))
+  return { width: Math.min(available, barWidth + count * 108), height: barHeight, count }
+}

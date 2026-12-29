@@ -1,11 +1,13 @@
+import type { Tier } from './routing'
 export type Skill = {
+  tier?: Tier
   name: string
   title: string
   description: string
   instructions: string
   pinned: boolean
 }
-export type SkillRef = Pick<Skill, 'name' | 'title' | 'description' | 'pinned'>
+export type SkillRef = Pick<Skill, 'name' | 'title' | 'description' | 'pinned' | 'tier'>
 export const skillPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export function validName(s: string) {
   return (

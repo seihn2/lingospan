@@ -219,6 +219,20 @@ export function SkillDialog({ setup, seed, close, use, lock, note }: Props) {
                   onChange={(e) => edit({ ...skill, instructions: e.target.value })}
                 />
               </label>
+              <label>
+                模型分级
+                <select
+                  aria-label="技能模型分级"
+                  disabled={busy}
+                  value={skill.tier || 'deep'}
+                  onChange={(e) => edit({ ...skill, tier: e.target.value as Skill['tier'] })}
+                >
+                  <option value="quick">快速 · 翻译与改写</option>
+                  <option value="standard">常规 · 解释与整理</option>
+                  <option value="deep">深入 · 推理与分析</option>
+                </select>
+                <small>仅在当前服务开启「按任务选模型」时生效。</small>
+              </label>
               <div className="option">
                 <b>固定到划词浮条</b>
                 <Toggle

@@ -78,6 +78,8 @@ export type EventData =
   | { type: 'download'; progress: number | null; installed: boolean; error?: string }
   | { type: 'display'; accent: string; theme: Preferences['theme'] }
   | { type: 'open'; page: 'settings' | 'captions' | 'chat' | 'screen' }
+  | { type: 'barCleared' }
+  | { type: 'barLibrary'; id: string; items: SkillRef[]; open: boolean }
   | { type: 'bar'; id: string; pinned: SkillRef[]; accent: string; theme: Preferences['theme'] }
   | { type: 'captionStyle'; style: CaptionStyle }
   | { type: 'float'; enabled: boolean; captionKey: string }
@@ -123,6 +125,16 @@ export interface Commands {
   float: [boolean, void]
   captionStyle: [Partial<CaptionStyle>, void]
   previewCaption: [Pick<CaptionStyle, 'background' | 'text'>, void]
+  skillBar: [{ id: string; open: boolean }, void]
+  barCombine: [
+    { id: string; keys: string[] },
+    Pick<Skill, 'title' | 'instructions'> & { tier: import('./routing').Tier }
+  ]
+  barPin: [{ id: string; name: string; pinned: boolean }, void]
+  barCreate: [
+    { id: string; title: string; instructions: string; tier: import('./routing').Tier; pinned: boolean },
+    SkillRef
+  ]
   pick: [{ id: string; action: Action; skill?: string }, void]
   draftSkill: [string[], Skill]
   trySkill: [{ draft: Skill; sample: string }, string]

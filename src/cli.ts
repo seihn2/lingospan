@@ -147,7 +147,7 @@ async function main() {
   } else if (action !== 'ask') source = { text: raw, kind: 'selection' }
   const instruction = action === 'ask' || opts.context ? raw : ''
   await runTask(
-    config,
+    { ...config, forcedTier: skill?.tier },
     { action, instruction, source, skill: skill?.name, history: [] },
     (text) => (opts.json ? line({ type: 'delta', text }) : process.stdout.write(text)),
     ctrl.signal,

@@ -1,0 +1,398 @@
+.barShell .barSkills {
+  flex: none;
+  color: var(--hot);
+  background: var(--wash);
+  padding: 0 9px;
+  margin-left: auto;
+  font-weight: 600;
+}
+.barShell .barSkills:hover {
+  background: color-mix(in srgb, var(--hot) 18%, var(--card));
+}
+.barShell .barSkills svg {
+  height: 14px;
+  width: 14px;
+}
+.barShell .barSkills svg:last-child {
+  width: 11px;
+}
+.skillShelf {
+  display: flex;
+  flex-direction: column;
+  margin: 5px;
+  height: calc(100% - 10px);
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--strong);
+  border-radius: 18px;
+  padding: 14px 14px 11px;
+  font-size: 13px;
+  box-shadow: 0 2px 6px #0003;
+  overflow: hidden;
+}
+.skillShelf svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.skillShelf :is(header, footer, .ss-search, .ss-tabs, .ss-entry, .ss-info, .ss-tier, .ss-pin) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.skillShelf button {
+  font-size: 13px;
+  height: 32px;
+  padding: 0 9px;
+}
+.skillShelf button:disabled {
+  opacity: 0.5;
+}
+.skillShelf button:is(:hover, :focus-visible):not(.primary):not(:disabled) {
+  background: var(--hover);
+}
+.skillShelf header {
+  margin: -3px -4px 10px;
+}
+.skillShelf header strong {
+  font-size: 15px;
+}
+.skillShelf button.ss-icon {
+  color: var(--sub);
+  height: 30px;
+  width: 30px;
+  flex: none;
+  padding: 0;
+}
+.skillShelf .ss-new,
+.skillShelf button.ss-icon[aria-pressed='true'] {
+  color: var(--hot);
+  background: var(--wash);
+}
+.skillShelf .ss-search,
+.skillShelf .ss-editor :is(textarea, input:not([type='checkbox'])) {
+  background: var(--field);
+  border: 1px solid var(--strong);
+  border-radius: 10px;
+  padding: 9px 11px;
+  width: 100%;
+}
+.skillShelf .ss-search {
+  color: var(--muted);
+  height: 38px;
+  flex: none;
+}
+.skillShelf .ss-search input {
+  color: var(--text);
+  flex: 1;
+}
+.skillShelf .ss-search button {
+  height: 23px;
+  width: 23px;
+  padding: 0;
+}
+.skillShelf .ss-search:focus-within,
+.skillShelf .ss-editor :is(textarea, input):focus {
+  border-color: var(--edge);
+}
+.skillShelf .ss-tabs {
+  height: 47px;
+  flex: none;
+  gap: 6px;
+}
+.skillShelf .ss-tabs button {
+  font-weight: 550;
+  color: var(--sub);
+  padding: 0 11px;
+  height: 28px;
+}
+.skillShelf .ss-tabs button[aria-selected='true'] {
+  background: var(--wash);
+  color: var(--hot);
+}
+.skillShelf small,
+.skillShelf .ss-tabs button span,
+.skillShelf .ss-info,
+.skillShelf .ss-category,
+.skillShelf .ss-editor p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.skillShelf .ss-tabs button span {
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+.skillShelf .ss-items,
+.skillShelf .ss-editor {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+}
+.skillShelf .ss-items {
+  margin: 0 -6px;
+  padding: 0 3px;
+}
+.skillShelf .ss-entry {
+  gap: 3px;
+  min-width: 0;
+  border-radius: 12px;
+  padding: 2px 5px 2px 0;
+}
+.skillShelf .ss-entry:hover {
+  background: var(--field);
+}
+.skillShelf .ss-entry .ss-use {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  gap: 11px;
+  white-space: normal;
+  padding: 5px 7px;
+  text-align: left;
+  border-radius: 11px;
+}
+.skillShelf .ss-use i {
+  display: grid;
+  place-items: center;
+  color: var(--hot);
+  background: var(--wash);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+}
+.skillShelf .ss-use i svg {
+  height: 18px;
+  width: 18px;
+}
+.skillShelf .ss-use span {
+  min-width: 0;
+  flex: 1;
+}
+.skillShelf .ss-use b,
+.skillShelf .ss-use em {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.55;
+}
+.skillShelf .ss-use b {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.skillShelf .ss-use em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.skillShelf .ss-use > svg {
+  color: var(--muted);
+}
+.skillShelf .ss-use small {
+  color: var(--sub);
+  font-size: 11px;
+  flex: none;
+}
+.skillShelf .ss-category {
+  margin: 10px 7px 6px;
+}
+.skillShelf .ss-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 32px 7px;
+}
+.skillShelf .ss-empty > svg {
+  width: 28px;
+  height: 28px;
+  color: var(--hot);
+}
+.skillShelf .ss-info {
+  margin-top: 6px;
+  padding: 9px 0 0 3px;
+  border-top: 1px solid var(--line);
+  min-height: 26px;
+  line-height: 1.5;
+}
+.skillShelf .ss-info svg {
+  color: var(--hot);
+}
+.skillShelf .ss-editor {
+  padding: 0 3px;
+}
+.skillShelf .ss-editor label {
+  display: block;
+  margin: 0 0 11px;
+  color: var(--sub);
+  line-height: 1.65;
+}
+.skillShelf .ss-editor :is(textarea, input:not([type='checkbox'])) {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  line-height: 1.5;
+}
+.skillShelf .ss-editor textarea {
+  height: clamp(74px, 21vh, 126px);
+  resize: none;
+}
+.skillShelf .ss-tier {
+  gap: 5px;
+}
+.skillShelf .ss-tier > span {
+  margin-right: auto;
+  color: var(--sub);
+}
+.skillShelf .ss-tier button {
+  padding: 0 13px;
+  font-size: 12px;
+  background: var(--field);
+}
+.skillShelf .ss-tier button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--hot);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.skillShelf .ss-editor label.ss-pin {
+  display: flex;
+  gap: 6px;
+  cursor: pointer;
+  margin: 9px 0 2px;
+}
+.skillShelf .ss-pin input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.skillShelf .ss-editor p {
+  line-height: 1.55;
+  margin: 4px 0;
+}
+.skillShelf footer {
+  margin-top: 11px;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.skillShelf footer button {
+  padding: 0 14px;
+}
+.skillShelf small[role='status'] {
+  color: var(--error);
+}
+@media (max-width: 425px) {
+  .barShell .floatBar {
+    min-width: 0;
+    flex: auto;
+  }
+  .barShell .floatBar svg {
+    display: none;
+  }
+  .barShell .barSkills {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 349px) {
+  .barShell .barSkills svg {
+    display: none;
+  }
+  .skillShelf .ss-tier button {
+    padding: 0 6px;
+  }
+  .skillShelf .ss-tabs small {
+    display: none;
+  }
+  .skillShelf .ss-use small {
+    display: none;
+  }
+}
+@media (max-height: 280px) {
+  .skillShelf .ss-info {
+    display: none;
+  }
+  .skillShelf {
+    overflow-y: auto;
+  }
+  .skillShelf header {
+    margin-bottom: 3px;
+  }
+  .skillShelf .ss-tabs {
+    height: 35px;
+  }
+  .skillShelf .ss-items {
+    min-height: 62px;
+  }
+}
+
+.skillShelf button.ss-combine-toggle {
+  color: var(--sub);
+  padding: 0 7px;
+}
+.skillShelf .ss-entry button.ss-use[aria-pressed='true'] {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.skillShelf .ss-use .ss-rank {
+  display: grid;
+  place-items: center;
+  background: var(--field);
+  border: 1px solid var(--strong);
+  color: var(--hot);
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  padding: 0;
+}
+.skillShelf .ss-use[aria-pressed='true'] .ss-rank {
+  color: var(--text);
+  border-color: var(--edge);
+  background: var(--wash);
+}
+.skillShelf .ss-info.ss-combine {
+  margin-top: 3px;
+  padding-top: 6px;
+  gap: 5px;
+}
+.skillShelf .ss-combine button {
+  margin-left: auto;
+  flex: none;
+}
+.skillShelf .ss-combine-help {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skillShelf .ss-info.ss-error,
+.skillShelf .ss-info.ss-error svg {
+  color: var(--error);
+}
+@media (max-width: 369px) {
+  .skillShelf header {
+    gap: 4px;
+  }
+  .skillShelf header .ss-new,
+  .skillShelf header button.ss-combine-toggle {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .skillShelf header .ss-new svg,
+  .skillShelf header .ss-combine-toggle svg {
+    display: none;
+  }
+  .skillShelf header strong {
+    font-size: 13px;
+  }
+  .skillShelf .ss-combine-help {
+    display: none;
+  }
+}
+@media (max-height: 280px) {
+  .skillShelf .ss-info.ss-combine {
+    display: flex;
+  }
+}

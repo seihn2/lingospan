@@ -1,3 +1,5 @@
+import { starters, matchesSkill, combineSkills, starterKey } from '../src/shared/templates'
+import { fitSkillBar, placeBar } from '../src/shared/selection'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, readFile, mkdir } from 'node:fs/promises'
@@ -66,4 +68,63 @@ test('repeated creation, pin limit, editing and exports do not overwrite a skill
   await mkdir(join(lib.root, 'broken'))
   await writeFile(join(lib.root, 'broken', 'SKILL.md'), 'junk')
   assert.equal((await lib.list()).length, 3)
+})
+
+test('the Skill picker works without pins, finds templates and keeps tier settings local', () => {
+  assert.equal(starters.length, 8)
+  assert.equal(starters.filter((t) => matchesSkill(t, '日語 ふりがな')).length, 1)
+  assert.equal(starters.filter((t) => matchesSkill(t, 'ＴＯＤＯ')).length, 1)
+  assert(matchesSkill(sample, 'N1 study'))
+  for (const t of starters) {
+    const record = { ...sample, title: t.title, instructions: t.instructions, tier: t.tier }
+    assert.deepEqual(parseSkill(toMarkdown(record, true)), record)
+    assert(!toMarkdown(record).includes('lingospan-tier'))
+  }
+})
+test('the one-row bar and expanded library fit narrow and negatively positioned monitors', () => {
+  for (const width of [320, 436, 490, 710, 1024, 2304]) {
+    const area = { x: -width, y: 34, width, height: 560 }
+    for (const open of [true, false]) {
+      for (const pins of [0, 1, 2, 3, 11]) {
+        const box = fitSkillBar(area, pins, open)
+        assert(box.count <= 3 && box.count <= pins)
+        assert(box.width <= width - 12)
+        assert.equal(box.height, open ? 458 : 56)
+        const p = placeBar({ x: -40, y: 510 }, area, box.width, box.height)
+        assert(p.x >= -width && p.x + box.width <= 0)
+        assert(p.y >= area.y && p.y + box.height <= area.y + area.height)
+      }
+    }
+  }
+})
+
+test('compose saved skills and starters locally in the chosen order without saving source text', () => {
+  const saved = { ...sample, tier: 'quick' as const, title: '🍙'.repeat(18) }
+  const mixed = combineSkills([starterKey(starters[2]), saved.name, starterKey(starters[1])], [saved])
+  assert.equal(mixed.tier, 'standard')
+  assert(mixed.title.length <= 36)
+  assert(!mixed.title.includes('�'))
+  assert(
+    mixed.instructions.indexOf(starters[2].instructions) < mixed.instructions.indexOf(saved.instructions)
+  )
+  assert(
+    mixed.instructions.indexOf(saved.instructions) < mixed.instructions.indexOf(starters[1].instructions)
+  )
+  assert.equal(combineSkills(['starter/0', 'starter/2'], []).tier, 'quick')
+  assert.equal(combineSkills(['starter/0', 'starter/7'], []).tier, 'deep')
+  assert.equal(combineSkills(['starter/0', sample.name], [sample]).tier, 'deep')
+  for (const ids of [
+    [],
+    ['starter/0'],
+    ['starter/0', 'starter/0'],
+    ['starter/-1', saved.name],
+    ['x', saved.name],
+    starters.map(starterKey)
+  ]) {
+    assert.throws(() => combineSkills(ids, [saved]), /INVALID_SKILL/)
+  }
+  assert.throws(
+    () => combineSkills([saved.name, 'starter/1'], [{ ...saved, instructions: 'x'.repeat(12000) }]),
+    /SKILL_TOO_LONG/
+  )
 })

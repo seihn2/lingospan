@@ -1,6 +1,7 @@
 import { palette } from './theme'
 import type { SkillRef } from '../shared/skills'
-import { Sparkles } from 'lucide-react'
+import { SkillShelf } from './SkillShelf'
+import { Sparkles, ChevronDown } from 'lucide-react'
 import { defaultCaptionStyle } from '../shared/caption'
 import { useState } from 'react'
 import { Expand, Square, X } from 'lucide-react'
@@ -11,13 +12,23 @@ import { actionIcon, taskOrder, useBridge } from './ui'
 export function Bar() {
   const [pinned, pin] = useState<SkillRef[]>([])
   const [token, setToken] = useState('')
+  const [items, library] = useState<SkillRef[]>()
+  const run = (name: string) => window.span.call('pick', { id: token, action: 'ask', skill: name })
   useBridge((event) => {
+    if (event.type === 'barCleared') {
+      setToken('')
+      pin([])
+      library(undefined)
+    }
+    if (event.type === 'barLibrary' && event.id === token) library(event.items)
     if (event.type === 'bar') {
+      library(undefined)
       setToken(event.id)
       pin(event.pinned)
       palette(event)
     }
   })
+  if (items && token) return <SkillShelf id={token} key={token} items={items} pick={run} />
   return (
     <section className="barShell" aria-label="选择文字的操作">
       <div className="floatBar">
@@ -26,6 +37,7 @@ export function Bar() {
           return (
             <button
               key={action}
+              aria-label={actionTitles[action]}
               disabled={!token}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -35,7 +47,7 @@ export function Bar() {
               }}
             >
               <Icon />
-              {actionTitles[action]}
+              <span>{actionTitles[action]}</span>
             </button>
           )
         })}
@@ -59,6 +71,22 @@ export function Bar() {
           ))}
         </nav>
       )}
+      <button
+        className="barSkills"
+        aria-label="更多 Skill"
+        aria-haspopup="dialog"
+        disabled={!token}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() =>
+          window.span
+            .call('skillBar', { id: token, open: true })
+            .catch(() => window.span.call('window', 'close'))
+        }
+      >
+        <Sparkles />
+        <span>更多 Skill</span>
+        <ChevronDown />
+      </button>
       <button aria-label="关闭" className="barClose" onClick={() => window.span.call('window', 'close')}>
         <X />
       </button>

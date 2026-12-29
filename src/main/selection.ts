@@ -10,6 +10,24 @@ import type { Preferences } from '../shared/types'
 export class Selection {
   private hook?: SelectionHookInstance
   private automatic = false
+  private browsing = false
+  get menuOpen() {
+    return this.browsing
+  }
+  requireSelection(id: string, menu = false) {
+    if (!this.pending || this.pending.id !== id || (menu && !this.browsing))
+      throw new Error('NO_SELECTION')
+  }
+  browse(id: string, open: boolean) {
+    this.requireSelection(id)
+    this.browsing = open
+    clearTimeout(this.timer)
+    if (open) {
+      // The library has keyboard focus. Original field focus can no longer be guaranteed.
+      this.pending?.edit?.dispose()
+      if (this.pending) this.pending.edit = undefined
+    } else this.timer = setTimeout(() => this.dismiss(), 16000)
+  }
   private compat = false
   private pending?: { id: string; text: string; edit?: EditSession }
   private timer?: NodeJS.Timeout
@@ -45,7 +63,13 @@ export class Selection {
       const hook = (this.hook = new Hook())
       hook.on('error', () => this.problem('SELECTION_PERMISSION'))
       hook.on('text-selection', (data) => {
-        if (this.automatic && !this.manual && !this.focused() && Date.now() >= this.suppressUntil)
+        if (
+          this.automatic &&
+          !this.browsing &&
+          !this.manual &&
+          !this.focused() &&
+          Date.now() >= this.suppressUntil
+        )
           this.present(
             data,
             false,
@@ -61,7 +85,7 @@ export class Selection {
         if (this.pending && !this.cursorInside()) this.dismiss()
       })
       hook.on('key-down', () => {
-        if (this.pending) this.dismiss()
+        if (this.pending && !this.browsing) this.dismiss()
       })
       const ok = hook.start({
         enableClipboard: this.compat,
@@ -128,6 +152,7 @@ export class Selection {
     }
   }
   offer(text: string, where: Electron.Point) {
+    if (this.browsing) this.dismiss()
     clearTimeout(this.timer)
     this.pending?.edit?.dispose()
     this.pending = { id: randomUUID(), text, edit: text.length <= 16000 ? new EditSession() : undefined }
@@ -143,6 +168,7 @@ export class Selection {
     return choice
   }
   dismiss() {
+    this.browsing = false
     clearTimeout(this.timer)
     this.pending?.edit?.dispose()
     this.pending = undefined

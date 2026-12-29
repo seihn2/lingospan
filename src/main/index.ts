@@ -37,6 +37,7 @@ import {
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { reusableIntent, type Skill } from '../shared/skills'
+import { combineSkills } from '../shared/templates'
 import {
   Library,
   generateSkill,
@@ -80,10 +81,14 @@ let skillWork: AbortController | undefined
 let quick: QuickSelection | null = null
 async function refreshLibrary() {
   skills = await library.list()
-  windows.pinned = skills
-    .filter((s) => s.pinned)
-    .slice(0, 3)
-    .map(({ name, title, description, pinned }) => ({ name, title, description, pinned }))
+  windows.barItems = skills.map(({ name, title, description, pinned, tier }) => ({
+    name,
+    title,
+    description,
+    pinned,
+    tier
+  }))
+  windows.syncBar()
   desk({ type: 'skills', skills })
 }
 let quitting = false
@@ -507,7 +512,8 @@ async function command(view: View, name: keyof Commands, data: unknown) {
           'cancel',
           'copy'
         ].includes(name)) ||
-      (view === 'selection' && name === 'pick') ||
+      (view === 'selection' &&
+        ['pick', 'skillBar', 'barCreate', 'barPin', 'barCombine'].includes(name)) ||
       (view === 'caption' && name === 'capture' && data === 'stop')
     )
   )
@@ -661,17 +667,82 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       windows.control('quick', 'close')
       return
     }
+    case 'skillBar': {
+      if (view !== 'selection') throw Error('INPUT')
+      const args = validate(z.object({ id: z.uuid(), open: z.boolean() }).strict(), data)
+      return windows.skillBar(args.id, args.open)
+    }
+    case 'barCombine': {
+      if (view !== 'selection') throw Error('INPUT')
+      const args = validate(
+        z.object({ id: z.uuid(), keys: z.array(z.string().min(1).max(63)).min(2).max(4) }).strict(),
+        data
+      )
+      windows.selection.requireSelection(args.id, true)
+      return combineSkills(args.keys, skills)
+    }
+    case 'barPin': {
+      if (view !== 'selection') throw Error('INPUT')
+      const args = validate(
+        z.object({ id: z.uuid(), name: nameSchema, pinned: z.boolean() }).strict(),
+        data
+      )
+      windows.selection.requireSelection(args.id, true)
+      const current = await readSkill(library.root, args.name)
+      windows.selection.requireSelection(args.id, true)
+      await library.save({ ...current, pinned: args.pinned })
+      await refreshLibrary()
+      return
+    }
+    case 'barCreate': {
+      if (view !== 'selection') throw Error('INPUT')
+      const args = validate(
+        z
+          .object({
+            id: z.uuid(),
+            title: skillSchema.shape.title,
+            instructions: skillSchema.shape.instructions,
+            tier: z.enum(['quick', 'standard', 'deep']),
+            pinned: z.boolean()
+          })
+          .strict(),
+        data
+      )
+      windows.selection.requireSelection(args.id, true)
+      // Save only the user's own reusable instruction, never the selected material.
+      const item = await library.add({
+        name: 'pick-' + randomUUID().slice(0, 12).replace('-', ''),
+        title: args.title,
+        instructions: args.instructions,
+        pinned: args.pinned,
+        tier: args.tier,
+        description:
+          args.instructions
+            .replace(/[<>\r\n]+/g, ' ')
+            .trim()
+            .slice(0, 160) || args.title
+      })
+      await refreshLibrary()
+      const ref = windows.barItems.find((s) => s.name === item.name)
+      if (!ref) throw Error('SKILL_WRITE')
+      return ref
+    }
     case 'pick': {
       if (view !== 'selection') throw new Error('INPUT')
       const choice = validate(
         z.object({ id: z.uuid(), action: z.enum(actions), skill: nameSchema.optional() }),
         data
       )
+      windows.selection.requireSelection(choice.id)
+      const skill = choice.skill ? windows.barItems.find((s) => s.name === choice.skill) : undefined
+      if (
+        choice.skill &&
+        (!skill || choice.action !== 'ask' || (!skill.pinned && !windows.selection.menuOpen))
+      )
+        throw Error('INVALID_SKILL')
       const { text, edit } = windows.selection.take(choice.id)
       const canEdit = choice.action === 'polish' && !choice.skill && !running.has('quick')
       if (!canEdit) edit?.dispose()
-      const skill = choice.skill ? windows.pinned.find((s) => s.name === choice.skill) : undefined
-      if (choice.skill && !skill) throw new Error('INVALID_SKILL')
       if (running.has('quick')) {
         windows.show()
         desk({ type: 'picked', action: choice.action, text, skill: choice.skill })
@@ -754,7 +825,9 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         windows.send(view, { type: 'finish', id, error })
       }
       const run = async () => {
-        const rules = task.skill ? (await readSkill(library.root, task.skill)).instructions : undefined
+        const chosen = task.skill ? await readSkill(library.root, task.skill) : undefined
+        const rules = chosen?.instructions
+        if (chosen?.tier) config.forcedTier = chosen.tier
         if (ctrl.signal.aborted || running.get(view)?.id !== id) return
         const input = {
           ...task,
@@ -908,8 +981,13 @@ async function command(view: View, name: keyof Commands, data: unknown) {
 
 async function start() {
   db = new Storage()
-  powerMonitor.on('lock-screen', () => recentTranslations.clear())
-  powerMonitor.on('suspend', () => recentTranslations.clear())
+  const endSelection = () => {
+    recentTranslations.clear()
+    windows?.selection.dismiss()
+    if (quick) windows.control('quick', 'close')
+  }
+  powerMonitor.on('lock-screen', endSelection)
+  powerMonitor.on('suspend', endSelection)
   library = new Library(join(app.getPath('userData'), 'skills'))
   windows = new Windows(db, () => {
     writer?.dispose()

@@ -16,6 +16,7 @@ const title = z
 export const nameSchema = z.string().refine(validName)
 export const skillSchema = z.object({
   name: nameSchema,
+  tier: z.enum(['quick', 'standard', 'deep']).optional(),
   title,
   description: z
     .string()
@@ -46,7 +47,8 @@ export function toMarkdown(input: Skill, internal = false) {
       ? [
           'metadata:',
           '  lingospan-title: ' + JSON.stringify(skill.title),
-          '  lingospan-pinned: ' + JSON.stringify(String(skill.pinned))
+          '  lingospan-pinned: ' + JSON.stringify(String(skill.pinned)),
+          ...(skill.tier ? ['  lingospan-tier: ' + JSON.stringify(skill.tier)] : [])
         ]
       : []),
     '---',
@@ -74,6 +76,9 @@ export function parseSkill(text: string): Skill {
       ...header,
       title: header.metadata?.['lingospan-title'] || String(header.name).slice(0, 36),
       pinned: header.metadata?.['lingospan-pinned'] === 'true',
+      ...(['quick', 'standard', 'deep'].includes(header.metadata?.['lingospan-tier'])
+        ? { tier: header.metadata['lingospan-tier'] }
+        : {}),
       instructions: match[2]
     })
   } catch {

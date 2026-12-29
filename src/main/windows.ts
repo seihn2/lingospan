@@ -18,12 +18,10 @@ import { join } from 'node:path'
 import type { EventData, View } from '../shared/events'
 import { Selection } from './selection'
 import type { Preferences } from '../shared/types'
-import { placeBar } from '../shared/selection'
+import { placeBar, fitSkillBar, barWidth, barHeight } from '../shared/selection'
 import type { Storage } from './storage'
 
 const mac = process.platform === 'darwin'
-const barWidth = 364
-const barHeight = 56
 
 export class Windows {
   private views = new Map<View, BrowserWindow>()
@@ -36,7 +34,8 @@ export class Windows {
   private loaded = new WeakSet<BrowserWindow>()
   private latest = new Map<View, Map<string, EventData>>()
   readonly selection: Selection
-  pinned: SkillRef[] = []
+  barItems: SkillRef[] = []
+  private anchor?: { id: string; where: Electron.Point }
   shortcut = ''
   recording = false
 
@@ -46,7 +45,7 @@ export class Windows {
   ) {
     this.selection = new Selection(
       (id, pos) => this.showBar(id, pos),
-      () => this.views.get('selection')?.hide(),
+      () => this.clearBar(),
       () => this.overBar(),
       (code) => this.notice(code),
       () => !!BrowserWindow.getFocusedWindow()
@@ -205,9 +204,9 @@ export class Windows {
               title: bar ? 'LingoSpan · 划词' : 'LingoSpan · 字幕',
               width: bar ? barWidth : 700,
               height: bar ? barHeight : 162,
-              minWidth: bar ? barWidth : 400,
+              minWidth: bar ? 260 : 400,
               minHeight: bar ? barHeight : 90,
-              maxHeight: bar ? barHeight : 300,
+              maxHeight: bar ? 458 : 300,
               frame: false,
               transparent: true,
               skipTaskbar: true,
@@ -285,6 +284,10 @@ export class Windows {
       else if (!desk) this.setFloat(false)
       else win.hide()
     })
+    if (bar)
+      win.on('blur', () => {
+        if (this.selection.menuOpen) this.selection.dismiss()
+      })
     if (!desk) win.setAlwaysOnTop(true, mac ? 'floating' : 'pop-up-menu')
     if (mac && !desk)
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
@@ -331,22 +334,53 @@ export class Windows {
     if (action === 'minimize') win?.minimize()
     if (action === 'zoom') win?.isMaximized() ? win.unmaximize() : win?.maximize()
   }
+  private clearBar() {
+    this.anchor = undefined
+    const win = this.views.get('selection')
+    if (!win || win.isDestroyed()) return
+    this.latest.delete('selection')
+    win.hide()
+    if (win.isFocusable()) win.setFocusable(false)
+    if (this.loaded.has(win)) this.send('selection', { type: 'barCleared' })
+  }
   private showBar(id: string, where: Electron.Point) {
     if (this.painted) return
+    this.anchor = { id, where }
+    this.layoutBar(false)
+  }
+  private layoutBar(open: boolean) {
+    if (!this.anchor) return
+    const { id, where } = this.anchor
     const win = this.obtain('selection')
     const area = screen.getDisplayNearestPoint(where).workArea
-    const width = Math.max(barWidth, Math.min(area.width - 12, barWidth + this.pinned.length * 108))
-    win.setSize(width, barHeight)
-    const point = placeBar(where, area, width, barHeight)
-    win.setPosition(point.x, point.y)
-    this.send('selection', {
-      type: 'bar',
-      id,
-      pinned: this.pinned,
-      theme: this.db.settings.theme,
-      accent: this.db.settings.accent
-    })
-    win.showInactive()
+    const pinned = this.barItems.filter((s) => s.pinned)
+    const { width, height, count } = fitSkillBar(area, pinned.length, open)
+    const point = placeBar(where, area, width, height)
+    if (win.isFocusable() !== open) win.setFocusable(open)
+    win.setBounds({ ...point, width, height })
+    if (open) {
+      this.syncBar()
+      win.show()
+      win.focus()
+    } else {
+      this.send('selection', {
+        type: 'bar',
+        id,
+        pinned: pinned.slice(0, count),
+        theme: this.db.settings.theme,
+        accent: this.db.settings.accent
+      })
+      win.showInactive()
+    }
+  }
+  skillBar(id: string, open: boolean) {
+    if (this.anchor?.id !== id) throw Error('NO_SELECTION')
+    this.selection.browse(id, open)
+    this.layoutBar(open)
+  }
+  syncBar() {
+    if (this.anchor && this.selection.menuOpen)
+      this.send('selection', { type: 'barLibrary', id: this.anchor.id, items: this.barItems, open: true })
   }
   showQuick(payload: QuickSelection) {
     clearTimeout(this.retireQuick)

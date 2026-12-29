@@ -54,6 +54,7 @@ const messages: Record<string, string> = {
   INVALID_SKILL: '未能读取技能内容。请检查名称、用途和指令后重试。',
   SKILL_EXISTS: '已存在同名 Skill。原文件没有改动，请使用其他名称。',
   SKILL_WRITE: '无法保存技能，请检查目标文件夹权限。',
+  SKILL_TOO_LONG: '组合的指令超过 12000 字，请减少所选项目或先简化指令。',
   PIN_LIMIT: '划词浮条最多固定三个 Skill，请先取消固定其中一个。',
   INTERNAL: '操作未完成，请重试。'
 }
