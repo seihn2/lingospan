@@ -21,6 +21,9 @@ const previous = z.object({
   source: source.optional()
 })
 export const taskSchema = z.object({
+  selectionId: z.uuid().optional(),
+  refresh: z.boolean().optional(),
+  scope: z.string().max(80).optional(),
   id: z.uuid(),
   engine: z.enum(engines).optional(),
   task: z.object({
@@ -66,6 +69,13 @@ export const settingsSchema = z.object({
   captionEngine: z.enum(['model', ...packs]).default('model'),
   engine: z.enum(engines),
   models: z.record(z.enum(engines), model),
+  reuseTranslations: z.boolean().optional(),
+  routes: z
+    .partialRecord(
+      z.enum(engines),
+      z.object({ enabled: z.boolean(), quick: model, standard: model }).strict()
+    )
+    .optional(),
   target: z.enum(languages),
   fast: z.boolean(),
   baseURL: z.string().trim().max(1024),
@@ -91,6 +101,7 @@ export const historySchema = z
     z.object({
       id: z.uuid(),
       title: z.string().max(150),
+      scope: z.string().max(80).optional(),
       updated: z.number().positive(),
       turns: z
         .array(
@@ -101,6 +112,7 @@ export const historySchema = z
             skill: nameSchema.optional(),
             engine: z.enum(engines),
             model,
+            tier: z.enum(['quick', 'standard', 'deep']).optional(),
             state: z.enum(['done', 'stopped', 'failed']),
             error: z.string().max(70).optional(),
             created: z.number().positive()

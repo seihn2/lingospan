@@ -1,3 +1,4 @@
+import { selectRoute } from '../shared/routing'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -81,12 +82,13 @@ export async function runTask(
   if (task.skill && !skillInstructions) throw new Error('INVALID_SKILL')
   const prepared = prepareTask(task, config.target, skillInstructions)
   const output = boundedOutput(emit)
-  const model = config.model?.trim() || undefined
+  const { tier, model, family } = selectRoute(config, task, skillInstructions)
+  if (!config.engine.startsWith('codex')) config.onModel?.(model || '', tier)
   if (model && (model.length > 160 || /[\r\n\0]/.test(model) || model.startsWith('-')))
     throw new Error('CLI_MODEL_UNAVAILABLE')
   try {
     if (config.engine === 'api') {
-      await streamApi(config, prepared, signal, output.push, transport)
+      await streamApi({ ...config, model }, prepared, signal, output.push, transport)
     } else {
       await scratch(async (cwd) => {
         const prompt = prepared.rules + '\n\n' + prepared.prompt
@@ -103,6 +105,9 @@ export async function runTask(
               ...req,
               ...(await runtime(config.engine, signal)),
               codexFast: config.fast,
+              family,
+              quick: tier === 'quick',
+              onModel: (actual) => config.onModel?.(actual, tier),
               maxOutputBytes: 720000
             })
             break

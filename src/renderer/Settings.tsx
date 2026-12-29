@@ -1,3 +1,4 @@
+import { routingFor, familyModel, type Route } from '../shared/routing'
 import { palette, iconUrl } from './theme'
 import { accents, DEFAULT_ACCENT } from '../shared/accent'
 import { useEffect, useRef, useState } from 'react'
@@ -97,10 +98,14 @@ export function EngineMenu({
   choose,
   close,
   settings
-}: Props & { choose: (engine: Engine, model?: string) => void; settings: () => void }) {
+}: Props & {
+  choose: (engine: Engine, model?: string, automatic?: boolean) => void
+  settings: () => void
+}) {
   const p = setup.settings
   const { models, error, pending, reload } = useModels(p.engine)
-  const current = p.models[p.engine]
+  const byTask = routingFor(p, p.engine).enabled
+  const current = byTask ? undefined : p.models[p.engine]
   const showList = p.engine.startsWith('codex') || p.engine === 'agy'
   return (
     <>
@@ -138,8 +143,11 @@ export function EngineMenu({
                 <RefreshCw className={pending ? 'spin' : ''} />
               </IconButton>
             </h5>
-            <button className={!current ? 'picked' : ''} onClick={() => choose(p.engine, '')}>
-              跟随本机默认{!current && <Check />}
+            <button className={byTask ? 'picked' : ''} onClick={() => choose(p.engine, undefined, true)}>
+              按任务选模型{byTask && <Check />}
+            </button>
+            <button className={current === '' ? 'picked' : ''} onClick={() => choose(p.engine, '')}>
+              固定用本机默认{current === '' && <Check />}
             </button>
             {current && !models.includes(current) && (
               <button className="picked" onClick={close}>
@@ -201,6 +209,73 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
   }
   function field(e: Engine, value: string) {
     amend({ models: { ...prefs.models, [e]: value } })
+  }
+  const forTasks = (provider: Engine) => {
+    const route = routingFor(prefs, provider)
+    const amendRoute = (patch: Partial<Route>) =>
+      amend({ routes: { ...prefs.routes, [provider]: { ...route, ...patch } } })
+    const codex = provider.startsWith('codex')
+    return (
+      <section className="routeChoice">
+        <div className="option">
+          <div>
+            <b>按任务选模型</b>
+            <p>
+              {route.enabled
+                ? '只在 ' + labels[provider] + ' 内切换。长文、资料问答和复杂任务用主模型。'
+                : '所有任务都用主模型。'}
+            </p>
+          </div>
+          <Toggle
+            on={route.enabled}
+            label={'按任务选模型'}
+            change={(enabled) => amendRoute({ enabled })}
+          />
+        </div>
+        {route.enabled && (
+          <>
+            {(['quick', 'standard'] as const).map((key) => {
+              const family = key === 'quick' ? 'luna' : 'sol'
+              const match = codex && familyModel(models, family)
+              const label = key === 'quick' ? '快速 · 翻译、字幕、短句润色' : '常规 · 日常问答、短文总结'
+              const hint = codex
+                ? match
+                  ? '自动 · ' + match
+                  : pending
+                    ? '正在读取…'
+                    : '自动 · 找不到 ' + (family === 'luna' ? 'Luna' : 'Sol') + ' 时用主模型'
+                : '留空使用主模型'
+              return (
+                <label key={key}>
+                  {label}
+                  {models.length && provider === engine ? (
+                    <select value={route[key]} onChange={(e) => amendRoute({ [key]: e.target.value })}>
+                      <option value="">{hint}</option>
+                      {route[key] && !models.includes(route[key]) && <option>{route[key]}</option>}
+                      {models.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      placeholder={hint}
+                      value={route[key]}
+                      maxLength={160}
+                      onChange={(e) => amendRoute({ [key]: e.target.value })}
+                    />
+                  )}
+                </label>
+              )
+            })}
+            <p>
+              {codex
+                ? '快速任务优先用 Luna 和低推理强度，常规任务优先用 Sol。匹配不到或账号不支持时，自动改用主模型。手动指定的模型不会自动更换。'
+                : '填写同一服务下的模型 ID，留空时用主模型。'}
+            </p>
+          </>
+        )}
+      </section>
+    )
   }
   async function submit() {
     waiting(true)
@@ -313,7 +388,7 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                 {engine !== 'api' && (
                   <>
                     <div className="labelRow">
-                      <label htmlFor="local-model">模型</label>
+                      <label htmlFor="local-model">主模型</label>
                       {engine !== 'claude' && (
                         <button className="textAction" onClick={reload} disabled={pending}>
                           <RefreshCw className={pending ? 'spin' : ''} />
@@ -345,6 +420,7 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                       />
                     )}
                     {error && <p className="attention">{error}</p>}
+                    {forTasks(engine)}
                   </>
                 )}
                 {engine.startsWith('codex') &&
@@ -384,7 +460,7 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                   />
                 </label>
                 <label>
-                  模型 ID
+                  主模型 ID
                   <input
                     placeholder="服务商提供的模型名"
                     value={prefs.models.api}
@@ -392,6 +468,7 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
                     maxLength={160}
                   />
                 </label>
+                {forTasks('api')}
                 <label>
                   API 密钥
                   <input
@@ -563,6 +640,20 @@ export function Settings({ setup, page, close, setPage, scanning, scan, runtimes
             )}
             {page === 'privacy' && (
               <>
+                <div className="option">
+                  <div>
+                    <b>复用刚才的译文</b>
+                    <p>
+                      两分钟内重复翻译同一段短文，直接显示上次的译文。只在内存保留最多 12
+                      条，切换项目或锁屏时清空。重试会重新翻译。
+                    </p>
+                  </div>
+                  <Toggle
+                    label="复用刚才的译文"
+                    on={prefs.reuseTranslations !== false}
+                    change={(reuseTranslations) => amend({ reuseTranslations })}
+                  />
+                </div>
                 {toggle('转写时显示悬浮字幕', 'subtitles', words.audioPrivacy)}
                 {toggle(
                   '在本机保存对话',

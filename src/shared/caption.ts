@@ -1,3 +1,5 @@
+export const captionShortcuts = { through: 'T', replay: 'R', previous: 'B', mask: 'H' } as const
+
 /** Explicit opt-in only. Never change a local translation request into a remote request. */
 export const packs = ['en-zh-Hans', 'en-zh-Hant'] as const
 export type Pack = (typeof packs)[number]

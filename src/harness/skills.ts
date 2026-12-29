@@ -112,7 +112,7 @@ export async function generateSkill(
     JSON.stringify(intent.trim())
   ].join('\n')
   const out = await runTask(
-    config,
+    { ...config, forcedTier: 'deep' },
     { action: 'ask', instruction, history: [] },
     () => {},
     signal,

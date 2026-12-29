@@ -1,3 +1,4 @@
+import { EditSession } from './edit-session'
 import { screen, systemPreferences } from 'electron'
 import { selectedTextAtPointer } from './ocr'
 import { randomUUID } from 'node:crypto'
@@ -10,7 +11,7 @@ export class Selection {
   private hook?: SelectionHookInstance
   private automatic = false
   private compat = false
-  private pending?: { id: string; text: string }
+  private pending?: { id: string; text: string; edit?: EditSession }
   private timer?: NodeJS.Timeout
   private suppressUntil = 0
   private manualTimer?: NodeJS.Timeout
@@ -128,19 +129,22 @@ export class Selection {
   }
   offer(text: string, where: Electron.Point) {
     clearTimeout(this.timer)
-    this.pending = { id: randomUUID(), text }
+    this.pending?.edit?.dispose()
+    this.pending = { id: randomUUID(), text, edit: text.length <= 16000 ? new EditSession() : undefined }
     this.display(this.pending.id, where)
     this.timer = setTimeout(() => this.dismiss(), 16000)
   }
   take(id: string) {
     if (!this.pending || this.pending.id !== id) throw new Error('NO_SELECTION')
-    const text = this.pending.text
+    const choice = this.pending
+    this.pending = undefined
     this.suppressUntil = Date.now() + 400
     this.dismiss()
-    return text
+    return choice
   }
   dismiss() {
     clearTimeout(this.timer)
+    this.pending?.edit?.dispose()
     this.pending = undefined
     this.hide()
     if (!this.automatic && !this.manual) this.release()

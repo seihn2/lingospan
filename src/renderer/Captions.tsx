@@ -1,3 +1,6 @@
+import { originals } from '../shared/evidence'
+import { CheckLine, ListeningBar } from './Listening'
+import { PencilLine } from 'lucide-react'
 import { CaptionOptions } from './CaptionOptions'
 import type { CaptionEngine } from '../shared/caption'
 import type { Preferences } from '../shared/types'
@@ -32,6 +35,7 @@ interface Props {
   setup: Setup
   audio: AudioInfo
   cues: Cue[]
+  scope: string
   float: boolean
   close: () => void
   note: (s: string) => void
@@ -46,12 +50,15 @@ export function CaptionsPanel({
   translating,
   audio,
   cues,
+  scope,
   float,
   close,
   note,
   onUse,
   verify
 }: Props) {
+  const [editing, correct] = useState<number>()
+  const mask = audio.practice?.on ? audio.practice.mask : 'show'
   const [recipe, pickRecipe] = useState('')
   const [selection, select] = useState<number[]>([])
   const [search, find] = useState('')
@@ -85,9 +92,10 @@ export function CaptionsPanel({
     else run()
   }
   function attach(action: Action) {
-    if (!asText) return
-    if (asText.length > MAX_SOURCE) return note('字幕超过单次处理长度，请选中需要的段落。')
-    onUse({ kind: 'captions', text: asText }, action, recipe || undefined)
+    const evidence = originals(selected)
+    if (!evidence) return
+    if (evidence.length > MAX_SOURCE) return note('字幕超过单次处理长度，请选中需要的段落。')
+    onUse({ kind: 'captions', text: evidence }, action, recipe || undefined)
     select([])
   }
   const subset = cues
@@ -212,6 +220,12 @@ export function CaptionsPanel({
           )}
         </div>
       )}
+      <ListeningBar
+        audio={audio}
+        index={selection.at(-1) ?? length - 1}
+        mac={setup.system === 'darwin'}
+        note={note}
+      />
       {audio.error && <div className="error">{message(audio.error)}</div>}
       {length > 0 ? (
         <div className="transcriptSearch">
@@ -236,24 +250,33 @@ export function CaptionsPanel({
           }}
         >
           {subset.map((c) => (
-            <button
-              className={selection.includes(c.i) ? 'cue picked' : 'cue'}
-              key={c.i}
-              aria-pressed={selection.includes(c.i)}
-              onClick={() => {
-                select((prev) => (prev.includes(c.i) ? prev.filter((v) => v !== c.i) : [...prev, c.i]))
-              }}
-            >
-              <time>{stamp(c.start)}</time>
-              <span>
-                {c.text}
-                {c.translation && <strong>{c.translation}</strong>}
-              </span>
-              {selection.includes(c.i) && <Check />}
-            </button>
+            <div className="cue-row" key={c.i}>
+              <button
+                className={selection.includes(c.i) ? 'cue picked' : 'cue'}
+                key={c.i}
+                aria-pressed={selection.includes(c.i)}
+                onClick={() => {
+                  select((prev) => (prev.includes(c.i) ? prev.filter((v) => v !== c.i) : [...prev, c.i]))
+                }}
+              >
+                <time>{stamp(c.start)}</time>
+                <span>
+                  {mask === 'hidden' ? '···' : c.text}
+                  {mask === 'show' && c.translation && <strong>{c.translation}</strong>}
+                </span>
+                {selection.includes(c.i) && <Check />}
+              </button>
+              {!!audio.session && (
+                <IconButton label={'校对 ' + stamp(c.start)} onClick={() => correct(c.i)}>
+                  {c.corrected ? <Check /> : <PencilLine />}
+                </IconButton>
+              )}
+            </div>
           ))}
           {!subset.length && search && <p>没有匹配的字幕</p>}
-          {!!audio.partial && !search && <div className="partial">{audio.partial}</div>}
+          {mask !== 'hidden' && !!audio.partial && !search && (
+            <div className="partial">{audio.partial}</div>
+          )}
         </div>
       ) : (
         <div className="captionIntro">
@@ -391,6 +414,15 @@ export function CaptionsPanel({
           <Monitor />
           {words.audioPrivacy}
         </footer>
+      )}
+      {editing !== undefined && cues[editing] && audio.session && (
+        <CheckLine
+          session={audio.session}
+          index={editing}
+          scope={scope}
+          cue={cues[editing]}
+          close={() => correct(undefined)}
+        />
       )}
     </aside>
   )

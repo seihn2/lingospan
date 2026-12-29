@@ -1,12 +1,42 @@
-import { packs, packNames, type Pack, type PackStatus } from '../shared/caption'
+import type { EditSession } from './edit-session'
+let writer: EditSession | undefined
+import { ShortTranslations } from './short-translations'
+const recentTranslations = new ShortTranslations()
+import { Lexicon } from './lexicon'
+import {
+  scope,
+  addCard,
+  cardInput,
+  ankiTsv,
+  parseBundle,
+  exportBundle,
+  cardLimit,
+  makeContext,
+  projectSchema,
+  termConflicts
+} from '../shared/notebook'
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+let lexicon: Lexicon | undefined
+import { captionShortcuts, packs, packNames, type Pack, type PackStatus } from '../shared/caption'
 import { translationFiles } from '../audio/packs'
 import { OfflineTranslation, packFolder } from '../audio/local-translation'
 import { appearanceSchema } from './validate'
 import { LiveTranslations } from '../harness/translate'
-import { app, clipboard, dialog, ipcMain, net, session, shell } from 'electron'
+import {
+  app,
+  powerMonitor,
+  globalShortcut,
+  clipboard,
+  dialog,
+  ipcMain,
+  net,
+  session,
+  shell
+} from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { type Skill } from '../shared/skills'
+import { reusableIntent, type Skill } from '../shared/skills'
 import {
   Library,
   generateSkill,
@@ -41,6 +71,8 @@ let windows: Windows
 let progress: number | undefined
 let transfer: AbortController | undefined
 let live: CaptionSession | undefined
+// Closed sessions are held only in memory. No audio survives stop.
+const inactiveCaptions = new Map<string, CaptionSession>()
 const running = new Map<View, { id: string; ctrl: AbortController }>()
 let library: Library
 let skills: Skill[] = []
@@ -186,7 +218,10 @@ function changeSubtitles(enabled: boolean) {
   const mode = db.settings.captionEngine
   if (packDownload) throw new Error('BUSY')
   // Local translation does not unlock a secret or initialize any provider.
-  const cfg = mode === 'model' ? db.runtime() : { engine: db.settings.engine, target: packNames[mode] }
+  const cfg =
+    mode === 'model'
+      ? { ...db.runtime(), glossary: db.project?.terms }
+      : { engine: db.settings.engine, target: packNames[mode] }
   if (mode !== 'model') {
     try {
       engine = new OfflineTranslation(mode, (code) => finishTranslation(code))
@@ -201,7 +236,7 @@ function changeSubtitles(enabled: boolean) {
     (index, text) => {
       if (stream !== live || queue !== liveTranslation) return
       const cue = stream.lines[index]
-      if (!cue) return
+      if (!cue || cue.corrected) return
       cue.translation = text
       const event: EventData = { type: 'translated', index, cue }
       desk(event)
@@ -223,6 +258,44 @@ function changeSubtitles(enabled: boolean) {
   liveTranslation = queue
   desk({ type: 'interpreting', waiting, target: liveTarget })
 }
+const listeningKeys: string[] = []
+function releaseKeys() {
+  for (const key of listeningKeys.splice(0)) globalShortcut.unregister(key)
+}
+function bindListening(session: CaptionSession) {
+  if (listeningKeys.length) return true
+  for (const letter of [captionShortcuts.replay, captionShortcuts.previous, captionShortcuts.mask]) {
+    const key = 'CommandOrControl+Alt+Shift+' + letter
+    const registered = globalShortcut.register(key, () => {
+      const state = session.info.practice
+      if (session !== live || !state?.on) return
+      try {
+        if (letter === captionShortcuts.mask) {
+          const mask = state.mask === 'hidden' ? 'source' : state.mask === 'source' ? 'show' : 'hidden'
+          session.setPractice(true, mask, state.speed, true)
+          return
+        }
+        const latest = session.lines.length - 1
+        desk({
+          type: 'replay',
+          clip: session.play(letter === captionShortcuts.previous ? latest - 1 : latest)
+        })
+      } catch (e) {
+        desk({ type: 'notice', code: errorCode(e) })
+      }
+    })
+    if (!registered) {
+      releaseKeys()
+      return false
+    }
+    listeningKeys.push(key)
+  }
+  return true
+}
+function checkedSession(id: string) {
+  if (!live || live.id !== id) throw Error('REPLAY_GONE')
+  return live
+}
 function capture(option: string) {
   if (option === 'stop') {
     live?.stop()
@@ -236,6 +309,7 @@ function capture(option: string) {
     desk(evt)
     windows.send('caption', evt)
     if (cue && liveTranslation) liveTranslation.push(info.count - 1, cue)
+    if (info.status === 'idle' || info.status === 'finishing') releaseKeys()
     if (info.status === 'idle') {
       windows.setFloat(false)
       deactivated = true
@@ -250,18 +324,213 @@ function capture(option: string) {
   live.start()
 }
 
+function sameProject(key?: string) {
+  if ((key || '') !== scope(db.project)) throw Error('PROJECT_CHANGED')
+}
+function shareable() {
+  if (db.notebookError) throw Error('NOTEBOOK')
+  return db.notebook
+}
+const scopeInput = z.string().max(80)
+async function journalCommand(name: keyof Commands, data: unknown) {
+  switch (name) {
+    case 'notebook':
+      return shareable()
+    case 'saveCard': {
+      const input = validate(z.object({ draft: cardInput, scope: scopeInput }), data)
+      sameProject(input.scope)
+      let added = false
+      db.changeBook((book) => {
+        added = addCard(book, input.draft, randomUUID(), Date.now())
+      })
+      if (added) desk({ type: 'notebookChanged' })
+      return added
+    }
+    case 'discardCard': {
+      const id = validate(z.uuid(), data)
+      db.changeBook((n) => {
+        n.cards = n.cards.filter((c) => c.id !== id || c.project !== n.current)
+      })
+      desk({ type: 'notebookChanged' })
+      return
+    }
+    case 'chooseCards': {
+      const result = await dialog.showOpenDialog(windows.owner(), {
+        title: '从 LingoShelf 导入',
+        properties: ['openFile'],
+        filters: [{ name: 'Lingo 复习卡', extensions: ['json'] }]
+      })
+      const path = result.filePaths[0]
+      if (result.canceled || !path) return null
+      const file = await lstat(path)
+      if (!file.isFile() || file.size > cardLimit) throw Error('LIMIT')
+      try {
+        return parseBundle(new TextDecoder('utf-8', { fatal: true }).decode(await readFile(path)))
+      } catch {
+        throw Error('CARD_FILE')
+      }
+    }
+    case 'importCards': {
+      const input = validate(
+        z.object({ scope: scopeInput, entries: z.array(cardInput).min(1).max(2000) }),
+        data
+      )
+      sameProject(input.scope)
+      let count = 0
+      db.changeBook((n) => {
+        for (const entry of input.entries) if (addCard(n, entry, randomUUID(), Date.now())) count++
+      })
+      desk({ type: 'notebookChanged' })
+      return count
+    }
+    case 'exportCards': {
+      const input = validate(
+        z.object({
+          scope: scopeInput,
+          ids: z.array(z.uuid()).min(1).max(5000),
+          format: z.enum(['anki', 'exchange']).optional()
+        }),
+        data
+      )
+      sameProject(input.scope)
+      const notebook = shareable()
+      const ids = new Set(input.ids)
+      const cards = notebook.cards.filter((c) => c.project === notebook.current && ids.has(c.id))
+      const portable = input.format === 'exchange'
+      if (portable && cards.length > 2000) throw Error('LIMIT')
+      const tsv = portable ? exportBundle(cards) : ankiTsv(cards)
+      const dest = await dialog.showSaveDialog(windows.owner(), {
+        title: '导出复习卡',
+        defaultPath: portable ? 'LingoSpan.json' : 'LingoSpan-Anki.tsv',
+        filters: portable
+          ? [{ name: 'LingoShelf 复习卡', extensions: ['json'] }]
+          : [{ name: 'UTF-8 文本 · Anki', extensions: ['tsv', 'txt'] }]
+      })
+      if (dest.canceled || !dest.filePath) return false
+      sameProject(input.scope)
+      try {
+        await writeFile(dest.filePath, tsv, { encoding: 'utf8', mode: 0o600 })
+      } catch {
+        throw Error('EXPORT')
+      }
+      return true
+    }
+    case 'changeProject': {
+      const req = validate(
+        z.object({
+          scope: scopeInput,
+          select: scopeInput.optional(),
+          remove: z.uuid().optional(),
+          update: projectSchema.optional()
+        }),
+        data
+      )
+      sameProject(req.scope)
+      if (
+        running.size ||
+        skillWork ||
+        (live?.info.status && live?.info.status !== 'idle') ||
+        liveTranslation
+      )
+        throw Error('PROJECT_BUSY')
+      const previous = db.notebook.current
+      db.changeBook((n) => {
+        if (req.update) {
+          const next = req.update
+          const prior = n.projects.find((p) => p.id === next.id)
+          if (prior && prior.revision !== next.revision) throw Error('PROJECT_CHANGED')
+          if (termConflicts(next.terms)) throw Error('TERM_DUPLICATE')
+          if (new Set(next.documents.map((d) => d.id)).size !== next.documents.length)
+            throw Error('INPUT')
+          n.projects = [
+            { ...next, revision: randomUUID() },
+            ...n.projects.filter((p) => p.id !== next.id)
+          ]
+          n.current = next.id
+        } else if (req.select !== undefined) {
+          if (req.select && !n.projects.some((p) => p.id === req.select)) throw Error('INPUT')
+          n.current = req.select
+        } else if (req.remove) {
+          n.projects = n.projects.filter((p) => p.id !== req.remove)
+          n.cards = n.cards.filter((c) => c.project !== req.remove)
+          if (n.current === req.remove) n.current = ''
+        } else throw Error('INPUT')
+      })
+      const current = db.notebook.current
+      if (previous !== current) {
+        if (live && live.lines.length && previous !== req.remove) inactiveCaptions.set(previous, live)
+        live = inactiveCaptions.get(current)
+        inactiveCaptions.delete(current)
+        while (inactiveCaptions.size > 3) inactiveCaptions.delete(inactiveCaptions.keys().next().value!)
+        windows.setFloat(false)
+        desk({ type: 'projectCues', audio: live?.info, cues: live?.lines || [] })
+      }
+      if (req.remove) inactiveCaptions.delete(req.remove)
+      recentTranslations.clear()
+      windows.selection.dismiss()
+      painter.close()
+      if (quick) windows.control('quick', 'close')
+      return db.notebook
+    }
+    case 'importDoc': {
+      const result = await dialog.showOpenDialog(windows.owner(), {
+        title: '选择一份文字资料',
+        properties: ['openFile'],
+        filters: [{ name: 'UTF-8 文字资料', extensions: ['txt', 'md', 'srt', 'vtt', 'csv', 'tsv'] }]
+      })
+      const path = result.filePaths[0]
+      if (result.canceled || !path) return null
+      const file = await lstat(path)
+      if (!file.isFile() || file.size > 400000) throw Error('LIMIT')
+      const raw = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(path)).trim()
+      if (!raw || raw.includes('\0')) throw Error('INPUT')
+      if (raw.length > 100000) throw Error('LIMIT')
+      return { id: randomUUID(), title: basename(path).slice(0, 120), text: raw, included: true }
+    }
+  }
+}
+
 async function command(view: View, name: keyof Commands, data: unknown) {
   if (
     view !== 'desk' &&
     !(
       name === 'window' ||
-      (view === 'quick' && ['quickInit', 'handoff', 'start', 'cancel', 'copy'].includes(name)) ||
+      (view === 'quick' &&
+        [
+          'quickInit',
+          'quickReady',
+          'editSelection',
+          'lookup',
+          'saveCard',
+          'handoff',
+          'start',
+          'cancel',
+          'copy'
+        ].includes(name)) ||
       (view === 'selection' && name === 'pick') ||
       (view === 'caption' && name === 'capture' && data === 'stop')
     )
   )
     throw new Error('INPUT')
   switch (name) {
+    case 'lookup': {
+      const text = validate(z.string().trim().min(1).max(512), data)
+      lexicon ??= new Lexicon(
+        app.isPackaged
+          ? join(process.resourcesPath, 'japanese')
+          : join(app.getAppPath(), 'build/generated/japanese')
+      )
+      return lexicon.lookup(text)
+    }
+    case 'chooseCards':
+    case 'importCards':
+    case 'notebook':
+    case 'saveCard':
+    case 'discardCard':
+    case 'exportCards':
+    case 'changeProject':
+    case 'importDoc':
+      return journalCommand(name, data)
     case 'ocrLanguages':
       return availableOCR()
     case 'translateScreen': {
@@ -278,6 +547,41 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         view,
         validate(z.enum(['close', 'minimize', 'zoom', 'show', 'open-captions', 'quit']), data)
       )
+    case 'storeDraft': {
+      if (skillWork) throw Error('BUSY')
+      const added = await library.add(validate(skillSchema, data), true)
+      await refreshLibrary()
+      return added
+    }
+    case 'draftSkill':
+    case 'trySkill': {
+      if (skillWork) throw Error('BUSY')
+      const controller = new AbortController()
+      skillWork = controller
+      try {
+        const config = db.runtime()
+        if (config.api) config.api = { ...config.api, tools: false }
+        if (name === 'draftSkill') {
+          const rules = validate(z.array(z.string().trim().min(1).max(1000)).min(1).max(10), data)
+          const draft = await generateSkill(config, reusableIntent(rules), controller.signal, transmit)
+          return { ...draft, pinned: false }
+        }
+        const { draft, sample } = validate(
+          z.object({ draft: skillSchema, sample: z.string().trim().min(1).max(12000) }),
+          data
+        )
+        return await runTask(
+          config,
+          { action: 'ask', instruction: '', source: { kind: 'selection', text: sample }, history: [] },
+          () => {},
+          controller.signal,
+          transmit,
+          draft.instructions
+        )
+      } finally {
+        skillWork = undefined
+      }
+    }
     case 'createSkill': {
       if (skillWork) throw new Error('BUSY')
       const intent = validate(z.string().trim().min(1).max(4000), data)
@@ -333,11 +637,25 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       await writeNew(root, s)
       return true
     }
+    case 'editSelection': {
+      if (view !== 'quick' || !quick || quick.action !== 'polish' || !writer || running.has('quick'))
+        return 'copy'
+      const { turn, op } = validate(
+        z.object({ turn: z.uuid(), op: z.enum(['status', 'apply', 'undo']) }).strict(),
+        data
+      )
+      sameProject(quick.scope)
+      return writer.execute(turn, op)
+    }
+    case 'quickReady':
+      if (view === 'quick' && quick && quick.id === validate(z.uuid(), data)) windows.revealQuick(quick)
+      return
     case 'quickInit':
       return view === 'quick' ? quick : null
     case 'handoff': {
       if (view !== 'quick') throw new Error('INPUT')
       const [thread] = validate(historySchema, [data])
+      sameProject(thread.scope)
       windows.show()
       desk({ type: 'handoff', thread })
       windows.control('quick', 'close')
@@ -349,14 +667,27 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         z.object({ id: z.uuid(), action: z.enum(actions), skill: nameSchema.optional() }),
         data
       )
-      const text = windows.selection.take(choice.id)
+      const { text, edit } = windows.selection.take(choice.id)
+      const canEdit = choice.action === 'polish' && !choice.skill && !running.has('quick')
+      if (!canEdit) edit?.dispose()
       const skill = choice.skill ? windows.pinned.find((s) => s.name === choice.skill) : undefined
       if (choice.skill && !skill) throw new Error('INVALID_SKILL')
       if (running.has('quick')) {
         windows.show()
         desk({ type: 'picked', action: choice.action, text, skill: choice.skill })
       } else {
-        quick = { text, action: choice.action, skill, settings: db.settings }
+        writer?.dispose()
+        writer = canEdit ? edit : undefined
+        writer?.capture(text)
+        quick = {
+          id: choice.id,
+          text,
+          scope: scope(db.project),
+          projectName: db.project?.name,
+          action: choice.action,
+          skill,
+          settings: db.settings
+        }
         windows.showQuick(quick)
       }
       return
@@ -389,12 +720,15 @@ async function command(view: View, name: keyof Commands, data: unknown) {
         args.settings.autoSelection && (!db.settings.autoSelection || !windows.selection.ready)
       const changed =
         JSON.stringify(args.settings.models) !== JSON.stringify(db.settings.models) ||
+        JSON.stringify(args.settings.routes) !== JSON.stringify(db.settings.routes) ||
+        args.settings.fast !== db.settings.fast ||
         args.key !== undefined ||
         ['engine', 'baseURL', 'protocol', 'target'].some(
           (key) => args.settings[key as 'engine'] !== db.settings[key as 'engine']
         )
       const modeChanged = args.settings.captionEngine !== db.settings.captionEngine
       db.save(args.settings, args.key)
+      recentTranslations.clear()
       if ((modeChanged || (changed && !engine)) && liveTranslation) changeSubtitles(false)
       windows.configure(db.settings, prompt)
       return state()
@@ -402,9 +736,16 @@ async function command(view: View, name: keyof Commands, data: unknown) {
     case 'remember':
       return db.remember(validate(historySchema, data))
     case 'start': {
-      const { id, task, engine } = validate(taskSchema, data)
+      const { id, task, engine, scope: key, refresh, selectionId } = validate(taskSchema, data)
+      if (view === 'quick' && (!quick || selectionId !== quick.id)) throw new Error('ABORT')
+      sameProject(key)
       if (running.has(view)) throw new Error('BUSY')
       const config = db.runtime(view === 'quick' ? engine : undefined)
+      let actual: { model: string; tier: import('../shared/routing').Tier } | undefined
+      config.onModel = (model, tier) => {
+        actual = { model, tier }
+        if (running.get(view)?.id === id) windows.send(view, { type: 'modelUsed', id, model, tier })
+      }
       const ctrl = new AbortController()
       running.set(view, { id, ctrl })
       const done = (error?: string) => {
@@ -414,9 +755,34 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       }
       const run = async () => {
         const rules = task.skill ? (await readSkill(library.root, task.skill)).instructions : undefined
-        await runTask(
+        if (ctrl.signal.aborted || running.get(view)?.id !== id) return
+        const input = {
+          ...task,
+          context: makeContext(
+            db.project,
+            task.instruction,
+            task.source?.text || '',
+            config.target,
+            view === 'desk' && task.action === 'ask'
+          )
+        }
+        const token =
+          db.settings.reuseTranslations !== false ? recentTranslations.key(input, config, key || '') : ''
+        const cached = token && !refresh && recentTranslations.get(token)
+        if (cached) {
+          windows.send(view, {
+            type: 'modelUsed',
+            id,
+            model: cached.model,
+            tier: cached.tier,
+            reused: true
+          })
+          windows.send(view, { type: 'delta', id, text: cached.text })
+          return
+        }
+        const answer = await runTask(
           config,
-          task,
+          input,
           (text) => {
             if (!ctrl.signal.aborted && running.get(view)?.id === id)
               windows.send(view, { type: 'delta', id, text })
@@ -425,6 +791,21 @@ async function command(view: View, name: keyof Commands, data: unknown) {
           transmit,
           rules
         )
+        if (
+          view === 'quick' &&
+          writer &&
+          quick?.action === 'polish' &&
+          input.action === 'polish' &&
+          !input.skill &&
+          !input.history.length &&
+          !input.instruction &&
+          input.source?.text === quick.text &&
+          !ctrl.signal.aborted &&
+          running.get(view)?.id === id
+        )
+          await writer.prepare(id, quick.text, answer)
+        if (token && actual && !ctrl.signal.aborted)
+          recentTranslations.put(token, { ...actual, text: answer })
       }
       void run().then(
         () => done(),
@@ -445,6 +826,50 @@ async function command(view: View, name: keyof Commands, data: unknown) {
       return download(validate(z.enum(['online', 'choose', 'stop']), data))
     case 'interpret':
       return changeSubtitles(validate(z.boolean(), data))
+    case 'practice': {
+      const { session, on, speed, mask } = validate(
+        z.object({
+          session: z.uuid(),
+          on: z.boolean(),
+          speed: z.union([z.literal(1), z.literal(0.8)]),
+          mask: z.enum(['show', 'source', 'hidden'])
+        }),
+        data
+      )
+      const stream = checkedSession(session)
+      if (stream.info.status !== 'listening') throw Error('REPLAY_GONE')
+      if (!on) releaseKeys()
+      const keys = on && bindListening(stream)
+      stream.setPractice(on, mask, speed, keys)
+      if (on && !keys) desk({ type: 'notice', code: 'REPLAY_KEYS' })
+      return
+    }
+    case 'replay': {
+      const { session, index, previous } = validate(
+        z.object({ session: z.uuid(), index: z.number().int().nonnegative(), previous: z.boolean() }),
+        data
+      )
+      const clip = checkedSession(session).play(index, previous)
+      desk({ type: 'replay', clip })
+      return
+    }
+    case 'replayDone':
+      return live?.done(validate(z.uuid(), data))
+    case 'correct': {
+      const { session, index, text } = validate(
+        z.object({
+          session: z.uuid(),
+          index: z.number().int().nonnegative(),
+          text: z.string().trim().min(1).max(2400)
+        }),
+        data
+      )
+      const cue = checkedSession(session).correct(index, text)
+      const event: EventData = { type: 'corrected', index, cue }
+      desk(event)
+      windows.send('caption', event)
+      return
+    }
     case 'capture':
       return capture(validate(z.enum(['start', 'stop']), data))
     case 'float': {
@@ -483,10 +908,15 @@ async function command(view: View, name: keyof Commands, data: unknown) {
 
 async function start() {
   db = new Storage()
+  powerMonitor.on('lock-screen', () => recentTranslations.clear())
+  powerMonitor.on('suspend', () => recentTranslations.clear())
   library = new Library(join(app.getPath('userData'), 'skills'))
   windows = new Windows(db, () => {
+    writer?.dispose()
+    writer = undefined
     quick = null
     running.get('quick')?.ctrl.abort()
+    running.delete('quick')
   })
   await refreshLibrary()
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
@@ -509,6 +939,8 @@ async function start() {
   app.on('before-quit', () => {
     if (quitting) return
     quitting = true
+    writer?.dispose()
+    lexicon?.close()
     transfer?.abort()
     packDownload?.ctrl.abort()
     for (const job of running.values()) job.ctrl.abort()

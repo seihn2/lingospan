@@ -18,3 +18,9 @@ Attribution and descriptions of changes do not imply endorsement. Third-party so
 | `src/main/ocr.ts` | `src/main/take-screenshot.ts` from [Penumbra](https://github.com/seihn2/penumbra) 3.5 (private) by seihn2 | Referenced the display selection by display ID and screenshot capture logic, reworked into an in-memory bitmap for the matching display and local OCR. No other parts were copied. |
 
 LingoSpan includes @browsermt/bergamot-translator 0.4.9 under the MPL-2.0 license from https://github.com/browsermt/bergamot-translator, adapted for offline use via scripts/bergamot.cjs. The original source and WASM files are available from https://registry.npmjs.org/@browsermt/bergamot-translator/-/bergamot-translator-0.4.9.tgz, and a copy of the license is stored at licenses/Bergamot-MPL-2.0.txt. At runtime, users may optionally download language packs from Mozilla Remote Settings (source at https://github.com/mozilla/translations). This repository does not include any models.
+
+## Japanese lookups
+
+The separately packaged Japanese-Chinese definitions come from [LingoShelf's Japanese dictionary](https://github.com/seihn2/lingoshelf/releases/tag/dictionary-packs-v1), Chinese Wiktionary contributors ([entry histories](https://zh.wiktionary.org/)), and the [Wiktextract](https://kaikki.org/dictionary/rawdata.html) extraction by Tatu Ylönen and contributors. Definitions are indexed with synonyms and without phonetics. The adapted definitions (glosses.dat) remain under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See japanese/ATTRIBUTION.txt and SOURCES.txt.
+
+Inflected forms and readings (ipadic.dat) are reindexed from the IPADIC data of [kuromoji.js 0.1.2](https://github.com/takuyaa/kuromoji.js), © Takuya Asano, Atilika Inc. and contributors. See japanese/NOTICE.md for the full IPADIC terms and japanese/LICENSE-2.0.txt. The build tools are not required at runtime.

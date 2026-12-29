@@ -26,6 +26,7 @@ jobs:
           node-version: '22.19.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: node scripts/lexicon.cjs
       - run: npm test
       - run: npm run package:${{ matrix.task }}
         env:
@@ -49,6 +50,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Text helper did not start' }
           & ./dist/win-unpacked/resources/native/system-audio-capture.exe --self-test
           if ($LASTEXITCODE -ne 0) { throw 'Audio helper self-test failed' }
+      - name: Check selection replacement and guarded undo
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 2
+        run: ./scripts/edit-windows.ps1
       - name: Verify native drag selection on the packaged Windows app
         if: runner.os == 'Windows'
         timeout-minutes: 4

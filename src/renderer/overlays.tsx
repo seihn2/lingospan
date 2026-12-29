@@ -86,6 +86,12 @@ export function FloatingCaption() {
             ? { sub: event.state.last.translation, sourceIndex: event.state.count - 1 }
             : {})
       }))
+    if (event.type === 'corrected')
+      set((prev) =>
+        prev.count - 1 === event.index
+          ? { ...prev, last: event.cue, sub: event.cue.translation, sourceIndex: event.index }
+          : prev
+      )
     if (event.type === 'translated')
       set((prev) =>
         event.index < (prev.sourceIndex ?? -1)
@@ -93,6 +99,7 @@ export function FloatingCaption() {
           : { ...prev, sub: event.cue.translation, sourceIndex: event.index }
       )
   })
+  const mask = audio.practice?.on ? audio.practice.mask : 'show'
   const plate = 'rgb(10 10 10 / ' + (100 - style.background) + '%)'
   const ink = { opacity: 1 - style.text / 100 }
   return (
@@ -123,8 +130,12 @@ export function FloatingCaption() {
         style={{ backgroundColor: style.through ? plate : 'transparent' }}
         className={'liveLines' + (audio.partial ? ' interim' : '')}
       >
-        <span style={ink}>{audio.partial || audio.last?.text || '正在等待播放声音…'}</span>
-        {audio.sub && (
+        <span style={ink}>
+          {mask === 'hidden'
+            ? '精听中 · 字幕已隐藏'
+            : audio.partial || audio.last?.text || '正在等待播放声音…'}
+        </span>
+        {mask === 'show' && audio.sub && (
           <strong style={ink}>
             {(audio.partial || audio.sourceIndex !== audio.count - 1) && <small>上文</small>}
             {audio.sub}

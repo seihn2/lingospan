@@ -1,10 +1,23 @@
+import type { CardDraft, Doc, Notebook, Project } from './notebook'
+import type { JapaneseResult } from './japanese'
 import type { CaptionStyle, Pack, PackStatus } from './caption'
 import type { Skill, SkillRef } from './skills'
 import type { Action, BackendStatus, Cue, Engine, Preferences, Task, Thread } from './types'
 
 import type { ScreenFlow, OverlayData } from './screen'
 export type AudioStatus = 'idle' | 'loading' | 'listening' | 'finishing'
+export type Playback = { bytes: Uint8Array; token: string; speed: 1 | 0.8 }
+export type Listening = {
+  on: boolean
+  mask: 'show' | 'source' | 'hidden'
+  speed: 1 | 0.8
+  clips: number[]
+  hotkeys: boolean
+  playing?: number
+}
 export type AudioInfo = {
+  session?: string
+  practice?: Listening
   status: AudioStatus
   level: number
   count: number
@@ -33,19 +46,33 @@ export type Setup = {
   appVersion: string
 }
 export type View = 'desk' | 'selection' | 'caption' | 'quick' | 'layer'
-export type QuickSelection = { text: string; action: Action; skill?: SkillRef; settings: Preferences }
+export type QuickSelection = {
+  id: string
+  projectName?: string
+  scope?: string
+  text: string
+  action: Action
+  skill?: SkillRef
+  settings: Preferences
+}
 export type EventData =
+  | { type: 'projectCues'; audio?: AudioInfo; cues: Cue[] }
+  | { type: 'modelUsed'; reused?: boolean; id: string; model: string; tier: import('./routing').Tier }
   | { type: 'delta'; id: string; text: string }
   | { type: 'finish'; id: string; error?: string }
   | { type: 'painting'; active: boolean }
   | { type: 'paint'; data: OverlayData }
   | { type: 'quick'; payload: QuickSelection }
+  | { type: 'clearQuick' }
   | { type: 'handoff'; thread: Thread }
   | { type: 'picked'; text: string; action: Action; skill?: string }
+  | { type: 'notebookChanged' }
   | { type: 'skills'; skills: Skill[] }
   | { type: 'notice'; code: string }
   | { type: 'packs'; status: PackStatus; error?: string }
   | { type: 'interpreting'; waiting: number; target: string; error?: string }
+  | { type: 'replay'; clip: Playback }
+  | { type: 'corrected'; cue: Cue; index: number }
   | { type: 'translated'; index: number; cue: Cue }
   | { type: 'audio'; state: AudioInfo; cue?: Cue }
   | { type: 'download'; progress: number | null; installed: boolean; error?: string }
@@ -55,9 +82,23 @@ export type EventData =
   | { type: 'captionStyle'; style: CaptionStyle }
   | { type: 'float'; enabled: boolean; captionKey: string }
 export interface Commands {
+  lookup: [string, JapaneseResult]
+  notebook: [undefined, Notebook]
+  saveCard: [{ scope: string; draft: CardDraft }, boolean]
+  discardCard: [string, void]
+  exportCards: [{ scope: string; ids: string[]; format?: 'anki' | 'exchange' }, boolean]
+  chooseCards: [undefined, CardDraft[] | null]
+  importCards: [{ scope: string; entries: CardDraft[] }, number]
+  changeProject: [{ scope: string; select?: string; update?: Project; remove?: string }, Notebook]
+  importDoc: [undefined, Doc | null]
   ocrLanguages: [undefined, string[]]
   translateScreen: [ScreenFlow | null, void]
   icon: [Uint8Array, void]
+  editSelection: [
+    { turn: string; op: 'apply' | 'undo' | 'status' },
+    'ready' | 'applied' | 'restored' | 'check' | 'copy'
+  ]
+  quickReady: [string, void]
   quickInit: [undefined, QuickSelection | null]
   handoff: [Thread, void]
   init: [undefined, Setup]
@@ -65,17 +106,27 @@ export interface Commands {
   models: [Engine, string[]]
   save: [{ settings: Preferences; key?: string }, Omit<Setup, 'history' | 'skills'>]
   remember: [Thread[], void]
-  start: [{ id: string; task: Task; engine?: Engine }, void]
+  start: [
+    { selectionId?: string; refresh?: boolean; id: string; task: Task; scope?: string; engine?: Engine },
+    void
+  ]
   cancel: [string, void]
   download: ['online' | 'choose' | 'stop', void]
   getPack: [Pack | 'stop', void]
   interpret: [boolean, void]
+  practice: [{ session: string; on: boolean; mask: Listening['mask']; speed: Listening['speed'] }, void]
+  replay: [{ session: string; index: number; previous: boolean }, void]
+  replayDone: [string, void]
+  correct: [{ session: string; index: number; text: string }, void]
   capture: ['start' | 'stop', void]
   export: ['srt' | 'vtt' | 'txt', boolean]
   float: [boolean, void]
   captionStyle: [Partial<CaptionStyle>, void]
   previewCaption: [Pick<CaptionStyle, 'background' | 'text'>, void]
   pick: [{ id: string; action: Action; skill?: string }, void]
+  draftSkill: [string[], Skill]
+  trySkill: [{ draft: Skill; sample: string }, string]
+  storeDraft: [Skill, Skill]
   createSkill: [string, Skill]
   cancelSkill: [undefined, void]
   editSkill: [Skill, Skill]

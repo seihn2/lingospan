@@ -1,3 +1,10 @@
+import { Evidence } from './Evidence'
+import { routingFor, tierNames } from '../shared/routing'
+import { playClip, stopPlayback } from './audio-playback'
+import { SkillWorkshop } from './SkillWorkshop'
+import { Study, SourceOverview, type StudyEntry } from './Study'
+import { activeProject, blankBook, scope, type Notebook } from '../shared/notebook'
+import { BookOpen } from 'lucide-react'
 import { ScreenDialog } from './Screen'
 import { ScanText } from 'lucide-react'
 import { SkillDialog } from './Skills'
@@ -66,7 +73,8 @@ import { iconUrl, palette, refreshIcon } from './theme'
 
 type Draft = { text: string; source?: Source; action: Action; skill?: string }
 const blank = (): Draft => ({ text: '', action: 'ask' })
-const thread = (): Thread => ({
+const thread = (scopeKey = ''): Thread => ({
+  scope: scopeKey,
   id: crypto.randomUUID(),
   title: words.newThread,
   turns: [],
@@ -94,7 +102,12 @@ export function Desk() {
   const [settings, config] = useState<SettingsPage>()
   const [screenMode, screenSetup] = useState(false)
   const [painting, painted] = useState(false)
+  const [book, assign] = useState<Notebook>(blankBook)
+  const [study, learn] = useState<StudyEntry>()
+  const project = activeProject(book)
+  const scopeKey = scope(project)
   const [studio, openStudio] = useState<string>()
+  const [workshop, composeSkill] = useState<Turn[]>()
   const [writing, lockStudio] = useState(false)
   const [menu, toggleMenu] = useState(false)
   const [confirm, setConfirm] = useState<{ label: string; description: string; run: () => void }>()
@@ -137,9 +150,16 @@ export function Desk() {
     }
   }
   useEffect(() => {
-    void call('init')
-      .then((value) => {
-        const start = thread()
+    void Promise.all([
+      call('init'),
+      call('notebook').catch(() => {
+        note(message('NOTEBOOK'))
+        return blankBook()
+      })
+    ])
+      .then(([value, notebook]) => {
+        assign(notebook)
+        const start = thread(scope(activeProject(notebook)))
         setSetup(value)
         update([start, ...value.history])
         activate(start.id)
@@ -204,7 +224,7 @@ export function Desk() {
     focus()
   }
   function fresh(seed?: Draft) {
-    const t = thread()
+    const t = thread(scopeKey)
     update((prev) => [
       t,
       ...prev.filter((c) => c.turns.length || drafts[c.id]?.text || drafts[c.id]?.source)
@@ -212,6 +232,15 @@ export function Desk() {
     if (seed) setDrafts((prev) => ({ ...prev, [t.id]: seed }))
     openThread(t.id)
     return t
+  }
+  function projectChanged(n: Notebook, removed?: string) {
+    const next = thread(scope(activeProject(n)))
+    assign(n)
+    update((prev) => [
+      next,
+      ...prev.filter((t) => t.turns.length && (!removed || t.scope?.split('.')[0] !== removed))
+    ])
+    openThread(next.id)
   }
   async function save(settings: Preferences, key?: string) {
     const next = await call('save', { settings, key })
@@ -245,6 +274,12 @@ export function Desk() {
   }
   function submit(t = active, d = draft, skipPrevious = false) {
     if (!t || !prefs || busy) return
+    if ((t.scope || '') !== scopeKey) {
+      if (skipPrevious) return note('这是旧资料下的回答。请在新对话中提问。')
+      const next = fresh()
+      submit(next, d)
+      return
+    }
     const instruction = d.text.trim()
     if (!instruction && !d.source && !d.skill) return
     const recipe = setup?.skills.find((s) => s.name === d.skill)
@@ -270,7 +305,7 @@ export function Desk() {
       instruction,
       answer: '',
       engine: prefs.engine,
-      model: prefs.models[prefs.engine],
+      model: routingFor(prefs, prefs.engine).enabled ? '' : prefs.models[prefs.engine],
       state: 'streaming',
       created: Date.now()
     }
@@ -294,6 +329,8 @@ export function Desk() {
     stick.current = true
     void call('start', {
       id,
+      scope: scopeKey,
+      refresh: skipPrevious,
       task: { action: d.action, instruction, source: d.source, history, skill: d.skill }
     }).catch((e) => finish(id, errorCode(e)))
   }
@@ -312,6 +349,11 @@ export function Desk() {
   }
   useBridge((e) => {
     switch (e.type) {
+      case 'notebookChanged':
+        void call('notebook')
+          .then(assign)
+          .catch(() => note(message('NOTEBOOK')))
+        break
       case 'painting':
         painted(e.active)
         break
@@ -324,6 +366,9 @@ export function Desk() {
       case 'handoff':
         update((prev) => [e.thread, ...prev.filter((t) => t.id !== e.thread.id && t.turns.length)])
         openThread(e.thread.id)
+        break
+      case 'modelUsed':
+        patchTurn(e.id, (q) => ({ ...q, model: e.model, tier: e.tier, reused: e.reused }))
         break
       case 'delta':
         patchTurn(e.id, (q) => ({ ...q, answer: q.answer + e.text }))
@@ -345,10 +390,24 @@ export function Desk() {
         interpret({ target: e.target, waiting: e.waiting })
         if (e.error) note(message(e.error))
         break
+      case 'projectCues':
+        stopPlayback()
+        setCues(e.cues)
+        setAudio(e.audio || audioIdle)
+        setFloat(false)
+        break
+      case 'replay':
+        void playClip(e.clip).catch(() => note(message('REPLAY_OUTPUT')))
+        break
+      case 'corrected':
+        setAudio((old) => (e.index === old.count - 1 ? { ...old, last: e.cue } : old))
+        setCues((old) => old.map((v, i) => (i === e.index ? e.cue : v)))
+        break
       case 'translated':
         setCues((old) => old.map((cue, i) => (i === e.index ? e.cue : cue)))
         break
       case 'audio':
+        if (!e.state.practice?.on || e.state.status !== 'listening') stopPlayback()
         setAudio(e.state)
         if (e.state.status === 'loading') setCues([])
         if (e.cue) setCues((old) => [...old, e.cue!])
@@ -385,7 +444,10 @@ export function Desk() {
   useEffect(() => {
     function key(e: globalThis.KeyboardEvent) {
       if (e.key === 'Escape') {
-        if (screenMode) screenSetup(false)
+        if (workshop) {
+          if (!writing) composeSkill(undefined)
+        } else if (study) learn(undefined)
+        else if (screenMode) screenSetup(false)
         else if (studio !== undefined) {
           if (!writing) openStudio(undefined)
         } else if (confirm) setConfirm(undefined)
@@ -398,6 +460,8 @@ export function Desk() {
         (!e.ctrlKey && !e.metaKey) ||
         e.isComposing ||
         settings ||
+        study ||
+        workshop ||
         confirm ||
         studio !== undefined ||
         screenMode
@@ -446,7 +510,10 @@ export function Desk() {
   const machine = setup.system === 'darwin'
   const selected = setup.selectionReady
   const history = threads.filter(
-    (t) => t.turns.length && t.title.toLowerCase().includes(filter.toLowerCase())
+    (t) =>
+      (t.scope || '').split('.')[0] === book.current &&
+      t.turns.length &&
+      t.title.toLowerCase().includes(filter.toLowerCase())
   )
   const switchLeft = () => {
     if (!left && video && window.innerWidth < 1110) panel(false)
@@ -486,6 +553,9 @@ export function Desk() {
               <ScanText />
               {painting ? '关闭全屏翻译' : '全屏翻译'}
               <kbd>{setup.screenKey ? (machine ? '⌘ ⇧ Y' : 'Ctrl ⇧ Y') : ''}</kbd>
+            </button>
+            <button className="skillNav" onClick={() => learn({ tab: 'words' })}>
+              <BookOpen /> 学习与资料<span>{clip(project?.name || '查词 · 复习', 9)}</span>
             </button>
             <button className="skillNav" onClick={() => openStudio('')}>
               <Sparkles />
@@ -698,9 +768,14 @@ export function Desk() {
                         <header>
                           <img src={mark} />
                           {labels[turn.engine]}
+                          {turn.reused && <small>上次译文</small>}
+                          {turn.tier && turn.tier !== 'deep' && <small>{tierNames[turn.tier]}</small>}
                           {turn.model && <small>{turn.model}</small>}
                         </header>
                         {turn.answer && <Markdown text={turn.answer} />}
+                        {turn.state === 'done' && turn.source?.kind === 'captions' && turn.answer && (
+                          <Evidence answer={turn.answer} source={turn.source.text} />
+                        )}
                         {turn.state === 'streaming' && (
                           <div className="busyDots" aria-label="正在回答">
                             <i />
@@ -723,7 +798,12 @@ export function Desk() {
                               <button
                                 className="textAction"
                                 onClick={() =>
-                                  openStudio((turn.instruction || turn.question).slice(0, 4000))
+                                  composeSkill(
+                                    active.turns
+                                      .slice(0, i + 1)
+                                      .filter((q) => q.state === 'done')
+                                      .slice(-10)
+                                  )
                                 }
                               >
                                 <WandSparkles />
@@ -760,6 +840,18 @@ export function Desk() {
               )}
             </div>
             <div className="composerArea">
+              {active && (active.scope || '') !== scopeKey && (
+                <small>项目资料已更改。下一条提问会开启新对话。</small>
+              )}
+              {project && (
+                <SourceOverview
+                  project={project}
+                  question={draft.text}
+                  text={draft.source?.text || ''}
+                  target={prefs.target}
+                  files={draft.action === 'ask'}
+                />
+              )}
               <div className="composer">
                 {draft.skill && (
                   <div className="attach skillChip">
@@ -827,7 +919,11 @@ export function Desk() {
                   >
                     <EngineIcon />
                     <b>{labels[prefs.engine]}</b>
-                    {prefs.models[prefs.engine] && <span>{prefs.models[prefs.engine]}</span>}
+                    {routingFor(prefs, prefs.engine).enabled ? (
+                      <span>自动分级</span>
+                    ) : (
+                      prefs.models[prefs.engine] && <span>{prefs.models[prefs.engine]}</span>
+                    )}
                     <ChevronDown />
                   </button>
                   {codex && (
@@ -876,13 +972,20 @@ export function Desk() {
                     setup={setup}
                     runtimes={runtimes}
                     close={() => toggleMenu(false)}
-                    choose={(engine, model) => {
+                    choose={(engine, model, automatic) => {
                       if (engine === 'api' && (!prefs.baseURL || !prefs.models.api)) {
                         launchPrefs('api')
                         return
                       }
                       change({
                         engine,
+                        routes:
+                          model !== undefined || automatic
+                            ? {
+                                ...prefs.routes,
+                                [engine]: { ...routingFor(prefs, engine), enabled: !!automatic }
+                              }
+                            : prefs.routes,
                         models: { ...prefs.models, [engine]: model ?? prefs.models[engine] }
                       })
                       toggleMenu(false)
@@ -920,10 +1023,12 @@ export function Desk() {
           </section>
           {video && (
             <CaptionsPanel
+              key={book.current}
               change={change}
               setup={setup}
               audio={audio}
               cues={cues}
+              scope={scopeKey}
               float={float}
               translating={translating}
               close={() => showVideo(false)}
@@ -940,6 +1045,34 @@ export function Desk() {
           )}
         </div>
       </main>
+      {workshop && (
+        <SkillWorkshop
+          turns={workshop}
+          engine={labels[prefs.engine]}
+          close={() => composeSkill(undefined)}
+          lock={lockStudio}
+          save={(s) => {
+            composeSkill(undefined)
+            note('已保存「' + s.title + '」，输入 / 即可使用。')
+          }}
+        />
+      )}
+      {study && (
+        <Study
+          book={book}
+          entry={study}
+          target={prefs.target}
+          notify={note}
+          close={() => learn(undefined)}
+          change={projectChanged}
+          ask={(text, question) => {
+            learn(undefined)
+            const d: Draft = { text: question, action: 'ask', source: { kind: 'selection', text } }
+            const t = fresh(d)
+            if (!busy && !project) submit(t, d)
+          }}
+        />
+      )}
       {screenMode && (
         <ScreenDialog setup={setup} note={note} save={save} close={() => screenSetup(false)} />
       )}

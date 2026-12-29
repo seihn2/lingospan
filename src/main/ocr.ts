@@ -5,7 +5,7 @@ import { childEnvironment } from '../harness/environment'
 import { filteredLabels, fitSize, type ScreenFlow, type ScreenRegion } from '../shared/screen'
 import { setTimeout as pause } from 'node:timers/promises'
 
-function tool() {
+export function tool() {
   const win = process.platform === 'win32'
   const file = win ? 'system-text.exe' : 'system-text'
   return app.isPackaged

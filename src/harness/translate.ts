@@ -1,3 +1,4 @@
+import { matchingTerms } from '../shared/notebook'
 import { runTask } from './index'
 import { errorCode } from '../shared/errors'
 import type { RuntimeConfig, Cue } from '../shared/types'
@@ -41,7 +42,13 @@ export async function translateLines(
   transport?: typeof fetch
 ) {
   const parser = new IndexedText(new Set(lines.keys()), next)
+  const terms = matchingTerms(
+    config.glossary ? { terms: config.glossary } : undefined,
+    Array.from(lines.values()).join('\n'),
+    config.target
+  )
   const task = {
+    context: terms.length ? { terms } : undefined,
     action: 'ask' as const,
     history: [],
     instruction: [
@@ -56,7 +63,7 @@ export async function translateLines(
       text: Array.from(lines, ([k, v]) => String(k) + '|' + v).join('\n')
     }
   }
-  await runTask(config, task, (s) => parser.feed(s), signal, transport)
+  await runTask({ ...config, forcedTier: 'quick' }, task, (s) => parser.feed(s), signal, transport)
   parser.finish()
   if (!parser.results.size) throw new Error('TRANSLATION_FORMAT')
   return parser.results

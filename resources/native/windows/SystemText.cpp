@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "SelectedText.h"
+#include "EditSession.h"
 
 using namespace winrt;
 using namespace Windows::Data::Json;
@@ -32,6 +33,7 @@ static void number(JsonObject& obj, const wchar_t* name, double value) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--edit-selection") return edit_session::run(static_cast<DWORD>(std::strtoul(argv[2],nullptr,10))) ? 0:6;
         init_apartment(apartment_type::multi_threaded);
         if (argc >= 2 && std::string(argv[1]) == "--selected-text") return selectionAtCursor(argc,argv);
         auto available = OcrEngine::AvailableRecognizerLanguages();

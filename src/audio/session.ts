@@ -1,3 +1,5 @@
+import { ReplayBuffer } from './replay'
+import type { Listening } from '../shared/events'
 import { utilityProcess, type UtilityProcess } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -19,6 +21,69 @@ export class CaptionSession {
   readonly id = randomUUID()
   readonly lines: Cue[] = []
   info: AudioInfo = { status: 'idle', level: 0, count: 0, partial: '' }
+  private replay = new ReplayBuffer()
+  private mask: Listening['mask'] = 'show'
+  private speed: Listening['speed'] = 1
+  private hotkeys = false
+  private playbackIndex?: number
+  private elapsed() {
+    return this.started ? Math.max(0, performance.now() - this.started) : 0
+  }
+  private practice() {
+    return {
+      on: this.replay.enabled,
+      mask: this.mask,
+      speed: this.speed,
+      hotkeys: this.hotkeys,
+      clips: this.replay.indexes,
+      playing: this.playbackIndex
+    }
+  }
+  setPractice(on: boolean, mask: Listening['mask'], speed: Listening['speed'], hotkeys: boolean) {
+    if (this.ended || this.info.status !== 'listening') throw Error('REPLAY_GONE')
+    const now = this.elapsed(),
+      wasPlaying = this.replay.token
+    this.replay.set(on, now)
+    if (!on) {
+      this.playbackIndex = undefined
+      if (wasPlaying) this.suppressUntil = now + 450
+    }
+    this.mask = on ? mask : 'show'
+    this.speed = speed
+    this.hotkeys = on && hotkeys
+    this.changed({})
+  }
+  private suppressUntil = 0
+  play(index: number, previous = false) {
+    if (this.info.status !== 'listening') throw Error('REPLAY_GONE')
+    const token = randomUUID()
+    const bytes = this.replay.begin(index, previous, this.elapsed(), this.speed, token)
+    this.playbackIndex = index
+    this.changed({})
+    return { token, bytes, speed: this.speed }
+  }
+  done(token: string) {
+    if (token !== this.replay.token) return
+    this.replay.finish(token, this.elapsed())
+    this.playbackIndex = undefined
+    this.changed({})
+  }
+  correct(index: number, text: string) {
+    const line = this.lines[index]
+    if (!line) throw Error('INPUT')
+    const next = {
+      ...line,
+      text,
+      translation: text === line.text ? line.translation : undefined,
+      corrected: true
+    }
+    this.lines[index] = next
+    if (index === this.lines.length - 1) {
+      this.info.last = next
+      this.changed({ last: next })
+    }
+    return next
+  }
   private segmenter = new Segmenter((s) => this.enqueue(s))
   private worker?: UtilityProcess
   private active?: Segment
@@ -41,7 +106,13 @@ export class CaptionSession {
 
   private changed(patch: Partial<AudioInfo>, cue?: Cue) {
     if (this.ended) return
-    this.info = { ...this.info, ...patch, count: this.lines.length }
+    this.info = {
+      ...this.info,
+      ...patch,
+      session: this.id,
+      practice: this.practice(),
+      count: this.lines.length
+    }
     this.notify(this.info, cue)
   }
 
@@ -72,6 +143,7 @@ export class CaptionSession {
         const cue: Cue = msg.cue
         if (msg.final) {
           if (cue.text) {
+            if (this.active) this.replay.add(this.lines.length, this.active, this.elapsed())
             this.lines.push(cue)
             this.changed({ partial: '', last: cue }, cue)
           } else this.changed({ partial: '' })
@@ -90,7 +162,12 @@ export class CaptionSession {
         onAudio: (buf) => {
           if (this.ended) return
           this.lastPacket = performance.now()
-          this.segmenter.feed(new Uint8Array(buf))
+          const elapsed = this.elapsed()
+          this.segmenter.feed(
+            this.replay.muted(elapsed) || elapsed < this.suppressUntil
+              ? new Uint8Array(buf.byteLength)
+              : new Uint8Array(buf)
+          )
         },
         onDiagnostics: (d) => {
           if (Date.now() - this.published > 120) {
@@ -108,6 +185,13 @@ export class CaptionSession {
         // Slow callbacks and clock drift are not evidence of silence. Only
         // compensate when the OS has actually stopped delivering frames.
         const now = performance.now()
+        if (this.replay.enabled) {
+          const count = this.replay.size
+          this.replay.evict(this.elapsed())
+          const expired = this.playbackIndex !== undefined && !this.replay.muted(this.elapsed())
+          if (expired) this.playbackIndex = undefined
+          if (count !== this.replay.size || expired) this.changed({})
+        }
         if (now - this.lastPacket >= 400) this.segmenter.syncSilence(now - this.started)
         if (Date.now() - this.published > 600 && this.info.level) this.changed({ level: 0 })
       }, 250)
@@ -150,6 +234,10 @@ export class CaptionSession {
     if (this.info.status !== 'listening') return this.close()
     this.capture.stop(this.id)
     clearInterval(this.timer)
+    this.replay.clear()
+    this.mask = 'show'
+    this.playbackIndex = undefined
+    this.hotkeys = false
     this.changed({ status: 'finishing', level: 0 })
     this.segmenter.flush()
     this.pump()
@@ -161,9 +249,15 @@ export class CaptionSession {
     clearTimeout(this.watch)
     this.capture.stop(this.id)
     this.worker?.kill()
+    this.worker = undefined
+    this.segmenter = new Segmenter(() => {})
     this.pending = []
     this.active = undefined
-    this.info = { ...this.info, status: 'idle', level: 0, partial: '', error }
+    this.replay.clear()
+    this.mask = 'show'
+    this.playbackIndex = undefined
+    this.hotkeys = false
+    this.info = { ...this.info, practice: this.practice(), status: 'idle', level: 0, partial: '', error }
     this.notify(this.info)
   }
 }

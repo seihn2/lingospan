@@ -109,12 +109,23 @@ export function cliPaths(kind: 'codex-cli' | 'claude', env = process.env) {
   })
 }
 
+// Windows Store discovery launches PowerShell. Recheck the cached file on
+// every call and rescan after package changes or a minute of use.
+let desktopFile: { path: string; until: number } | undefined
 export async function executable(kind: Binary, signal: AbortSignal) {
   signal.throwIfAborted()
+  if (
+    kind === 'codex-app' &&
+    desktopFile &&
+    desktopFile.until > Date.now() &&
+    (await firstUsable([desktopFile.path]))
+  )
+    return desktopFile.path
   const paths = kind === 'codex-app' ? await desktopPaths(signal) : cliPaths(kind)
   const binary = await firstUsable(paths)
   signal.throwIfAborted()
   if (!binary) throw new Error('CLI_MISSING')
+  if (kind === 'codex-app') desktopFile = { path: binary, until: Date.now() + 60_000 }
   return binary
 }
 

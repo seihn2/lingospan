@@ -1,4 +1,4 @@
-import type { CaptionStyle } from '../shared/caption'
+import { captionShortcuts, type CaptionStyle } from '../shared/caption'
 import type { OverlayData } from '../shared/screen'
 import type { SkillRef } from '../shared/skills'
 import type { QuickSelection } from '../shared/events'
@@ -29,6 +29,7 @@ export class Windows {
   private views = new Map<View, BrowserWindow>()
   private tray?: Tray
   private closing = false
+  private retireQuick?: NodeJS.Timeout
   private image = nativeImage.createFromPath(
     join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build/generated'), 'tray.png')
   )
@@ -248,6 +249,11 @@ export class Windows {
       for (const e of queued?.values() || []) win.webContents.send('lingospan:event', e)
     })
     win.on('closed', () => {
+      if (this.views.get(view) !== win) return
+      if (quick) {
+        clearTimeout(this.retireQuick)
+        if (!this.closing) this.onQuickClose()
+      }
       this.views.delete(view)
       this.latest.delete(view)
     })
@@ -259,7 +265,18 @@ export class Windows {
         return
       }
       if (quick) {
+        // A new renderer is costly on every lookup. Keep an empty shell for a
+        // burst of selections only. The selection, edit pipe and job end now.
+        event.preventDefault()
+        win.hide()
         this.onQuickClose()
+        this.latest.delete('quick')
+        this.send('quick', { type: 'clearQuick' })
+        clearTimeout(this.retireQuick)
+        this.retireQuick = setTimeout(() => {
+          if (this.views.get('quick') === win && !win.isDestroyed()) win.destroy()
+        }, 60_000)
+        this.retireQuick.unref()
         return
       }
       if (desk && !this.tray && !mac) return app.quit()
@@ -332,13 +349,19 @@ export class Windows {
     win.showInactive()
   }
   showQuick(payload: QuickSelection) {
+    clearTimeout(this.retireQuick)
     const previous = this.views.get('quick')
     const win = this.obtain('quick')
+    if (win.isVisible()) win.hide()
     const cursor = screen.getCursorScreenPoint()
     const [w, h] = win.getSize()
     const point = placeBar(cursor, screen.getDisplayNearestPoint(cursor).workArea, w, h)
     win.setPosition(point.x, point.y)
     if (previous) this.send('quick', { type: 'quick', payload })
+  }
+  revealQuick(payload: QuickSelection) {
+    const win = this.views.get('quick')
+    if (!win || win.isDestroyed()) return
     if (payload.action === 'ask' && !payload.skill) {
       win.show()
       win.focus()
@@ -354,7 +377,7 @@ export class Windows {
 
   floating = false
   captionKey = ''
-  private captionHotkey = 'CommandOrControl+Alt+Shift+T'
+  private captionHotkey = 'CommandOrControl+Alt+Shift+' + captionShortcuts.through
   private toggleThrough() {
     try {
       this.setCaptionStyle({ through: !this.db.settings.captionStyle.through })
@@ -391,7 +414,7 @@ export class Windows {
         win.setPosition(Math.round(area.x + (area.width - w) / 2), area.y + area.height - h - 68)
       }
       if (!this.captionKey && globalShortcut.register(this.captionHotkey, () => this.toggleThrough()))
-        this.captionKey = mac ? '⌘ ⌥ ⇧ T' : 'Ctrl + Alt + Shift + T'
+        this.captionKey = (mac ? '⌘ ⌥ ⇧ ' : 'Ctrl + Alt + Shift + ') + captionShortcuts.through
       this.applyCaptionStyle(this.db.settings.captionStyle)
       this.send('caption', {
         type: 'display',
@@ -421,6 +444,7 @@ export class Windows {
   }
   shutdown() {
     this.closing = true
+    clearTimeout(this.retireQuick)
     this.selection.dispose()
     globalShortcut.unregisterAll()
     this.tray?.destroy()

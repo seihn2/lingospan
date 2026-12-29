@@ -1,3 +1,7 @@
+import { Polish } from './Polish'
+import { routingFor, tierNames } from '../shared/routing'
+import { Lookup } from './Lookup'
+import { lookupCandidate } from '../shared/japanese'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, ExternalLink, RotateCw, Square, X } from 'lucide-react'
 import {
@@ -26,6 +30,9 @@ export function Quick() {
   const box = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
   const sticky = useRef(true)
+  const updated = useRef(false)
+  const presented = useRef<string | undefined>(undefined)
+  const local = (q: QuickSelection) => q.action === 'explain' && !q.skill && lookupCandidate(q.text)
   function patch(id: string, fn: (q: Turn) => Turn) {
     history((prev) => prev.map((q) => (q.id === id ? fn(q) : q)))
   }
@@ -38,7 +45,8 @@ export function Quick() {
     backend: Engine,
     previous: Turn[],
     instruction: string,
-    initial = false
+    initial = false,
+    refresh = false
   ) {
     const id = crypto.randomUUID()
     const action = initial ? q.action : 'ask'
@@ -52,7 +60,7 @@ export function Quick() {
       source: previous.length ? undefined : source,
       skill: skill?.name,
       engine: backend,
-      model: q.settings.models[backend],
+      model: routingFor(q.settings, backend).enabled ? '' : q.settings.models[backend],
       instruction,
       answer: '',
       created: Date.now(),
@@ -65,6 +73,9 @@ export function Quick() {
     sticky.current = true
     void call('start', {
       id,
+      scope: q.scope,
+      refresh,
+      selectionId: q.id,
       engine: backend,
       task: {
         action,
@@ -79,11 +90,16 @@ export function Quick() {
     }).catch((e) => complete(id, errorCode(e)))
   }
   function present(payload: QuickSelection) {
+    if (payload.id && presented.current === payload.id) return
+    presented.current = payload.id
+    busy('')
+    ask(false)
     set(payload)
     palette(payload.settings)
     select(payload.settings.engine)
     history([])
     draft('')
+    if (local(payload)) return
     if (payload.action === 'ask' && !payload.skill) {
       ask(true)
       requestAnimationFrame(() => input.current?.focus())
@@ -92,7 +108,7 @@ export function Quick() {
   useEffect(() => {
     let current = true
     void call('quickInit').then((v) => {
-      if (current && v) present(v)
+      if (current && v && !updated.current) present(v)
     })
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') void call('window', 'close')
@@ -104,10 +120,25 @@ export function Quick() {
     }
   }, [])
   useBridge((e) => {
+    if (e.type === 'clearQuick' || e.type === 'quick') updated.current = true
+    if (e.type === 'clearQuick') {
+      presented.current = undefined
+      set(undefined)
+      history([])
+      busy('')
+      ask(false)
+      draft('')
+      sticky.current = true
+    }
     if (e.type === 'quick') present(e.payload)
+    if (e.type === 'modelUsed')
+      patch(e.id, (q) => ({ ...q, model: e.model, tier: e.tier, reused: e.reused }))
     if (e.type === 'delta') patch(e.id, (q) => ({ ...q, answer: q.answer + e.text }))
     if (e.type === 'finish') complete(e.id, e.error)
   })
+  useEffect(() => {
+    if (context?.id) void call('quickReady', context.id)
+  }, [context?.id])
   useEffect(() => {
     if (sticky.current && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [turns])
@@ -117,11 +148,13 @@ export function Quick() {
     if (!active && text.trim()) start(q, engine, turns, text.trim())
   }
   const again = () => {
-    if (!active && last) start(q, engine, turns.slice(0, -1), last.instruction, turns.length === 1)
+    if (!active && last)
+      start(q, engine, turns.slice(0, -1), last.instruction, !local(q) && turns.length === 1, true)
   }
   const handoff = () =>
     call('handoff', {
       id: crypto.randomUUID(),
+      scope: q.scope,
       title: q.text.replace(/\s+/g, ' ').slice(0, 48),
       turns,
       updated: Date.now()
@@ -131,6 +164,7 @@ export function Quick() {
       <header>
         <img src={iconUrl(q.settings.accent)} />
         <strong>{q.skill?.title || actionTitles[q.action]}</strong>
+        {q.projectName && <small>{q.projectName}</small>}
         <div className="grow" />
         <button disabled={!last || !!active} onClick={handoff}>
           <ExternalLink />
@@ -152,11 +186,30 @@ export function Quick() {
           sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50
         }}
       >
+        {local(q) && (
+          <Lookup
+            key={q.id || q.text}
+            text={q.text}
+            scope={q.scope || ''}
+            ask={!turns.length && !active ? (question) => start(q, engine, [], question) : undefined}
+          />
+        )}
         {prompt && <p>你想了解这段文字的什么内容？</p>}
         {turns.map((t, i) => (
           <div className="turn" key={t.id}>
             {t.instruction && <div className="user">{t.instruction}</div>}
-            {t.answer && <Markdown text={t.answer} />}
+            {(t.model || t.reused) && (
+              <small className="routeTag">
+                {t.reused ? '上次译文 · ' : ''}
+                {t.tier && t.tier !== 'deep' ? tierNames[t.tier] + ' · ' : ''}
+                {t.model}
+              </small>
+            )}
+            {t.action === 'polish' && t.state === 'done' && i === 0 && !t.skill ? (
+              <Polish result={t.answer} source={q.text} turn={t.id} />
+            ) : (
+              t.answer && <Markdown text={t.answer} />
+            )}
             {t.state === 'streaming' && (
               <div className="busyDots">
                 <i />

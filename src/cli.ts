@@ -20,6 +20,8 @@ const usage = [
   'lingospan transcribe file.wav --model-dir path [--format srt|vtt|txt] [--json]',
   '',
   '  --engine codex-app|codex-cli|claude|agy|api    default: codex-app',
+  '  --auto    route by task (default on Codex with no pinned --model)',
+  '  --quick-model ID    --standard-model ID    --fixed (disable routing)',
   '  --model ID    --fast    --json    --target LANGUAGE    --context FILE',
   '  --base-url URL    --protocol chat|responses    --tools',
   '  LINGOSPAN_API_KEY / LINGOSPAN_API_BASE / LINGOSPAN_MODEL / LINGOSPAN_ENGINE',
@@ -58,6 +60,10 @@ async function main() {
       'model-dir': { type: 'string' },
       'base-url': { type: 'string' },
       protocol: { type: 'string' },
+      auto: { type: 'boolean' },
+      fixed: { type: 'boolean' },
+      'quick-model': { type: 'string' },
+      'standard-model': { type: 'string' },
       fast: { type: 'boolean' },
       out: { type: 'string' },
       skill: { type: 'string' },
@@ -93,9 +99,19 @@ async function main() {
     else console.log(exportCues(cues, fmt as 'srt' | 'txt' | 'vtt'))
     return
   }
+  const model = opts.model || process.env.LINGOSPAN_MODEL
+  const quick = opts['quick-model'] || '',
+    standard = opts['standard-model'] || ''
+  const automatic = !!(opts.auto || quick || standard)
+  if (opts.fixed && automatic) throw Error('USAGE')
   const config = {
     engine,
-    model: opts.model || process.env.LINGOSPAN_MODEL,
+    model,
+    routing: {
+      enabled: !opts.fixed && (automatic || (!model && engine.startsWith('codex'))),
+      quick,
+      standard
+    },
     fast: opts.fast,
     target: opts.target || '简体中文',
     api:

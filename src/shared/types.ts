@@ -1,3 +1,5 @@
+import type { Tier, Route, Routes } from './routing'
+import type { ProjectContext, Glossary } from './notebook'
 import { flows, type ScreenPreferences } from './screen'
 export const engines = ['codex-app', 'codex-cli', 'claude', 'agy', 'api'] as const
 export type Engine = (typeof engines)[number]
@@ -29,10 +31,11 @@ export const languages = [
   'Español'
 ] as const
 export type Language = (typeof languages)[number]
-export type Cue = { start: number; end: number; text: string; translation?: string }
+export type Cue = { corrected?: boolean; start: number; end: number; text: string; translation?: string }
 export type Source = { kind: 'selection' | 'captions'; text: string }
 export type History = { question: string; answer: string; source?: Source }
 export interface Task {
+  context?: ProjectContext
   action: Action
   instruction: string
   skill?: string
@@ -42,6 +45,8 @@ export interface Task {
 export type Protocol = 'chat' | 'responses'
 import { defaultCaptionStyle, type CaptionStyle, type CaptionEngine } from './caption'
 export interface Preferences {
+  reuseTranslations?: boolean
+  routes?: Routes
   captionEngine: CaptionEngine
   captionStyle: CaptionStyle
   engine: Engine
@@ -78,6 +83,10 @@ export const initialPreferences: Preferences = {
   theme: 'dark'
 }
 export interface RuntimeConfig {
+  routing?: Route
+  forcedTier?: Tier
+  onModel?: (model: string, tier: Tier) => void
+  glossary?: Glossary[]
   engine: Engine
   model?: string
   fast?: boolean
@@ -92,6 +101,8 @@ export interface BackendStatus {
 }
 export type MessageState = 'streaming' | 'done' | 'failed' | 'stopped'
 export interface Turn extends History {
+  reused?: boolean
+  tier?: Tier
   id: string
   action: Action
   instruction: string
@@ -103,6 +114,7 @@ export interface Turn extends History {
   created: number
 }
 export interface Thread {
+  scope?: string
   id: string
   title: string
   turns: Turn[]

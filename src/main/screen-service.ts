@@ -61,7 +61,7 @@ export class ScreenService {
     try {
       if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') === 'denied')
         throw new Error('SCREEN_CAPTURE')
-      const config = { ...this.db.runtime(), target: flow.target }
+      const config = { ...this.db.runtime(), target: flow.target, glossary: this.db.project?.terms }
       await wait(320, undefined, { signal })
       labels = await readScreen(target, flow, signal)
       signal.throwIfAborted()

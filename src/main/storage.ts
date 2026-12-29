@@ -1,3 +1,5 @@
+import { routingFor } from '../shared/routing'
+import { activeProject, blankBook, notebookSchema, type Notebook } from '../shared/notebook'
 import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,6 +33,26 @@ function decrypt(data: Buffer) {
 export class Storage {
   private folder = app.getPath('userData')
   private config = join(this.folder, 'preferences.json')
+  private journal = join(this.folder, 'notebook.enc')
+  private data: Notebook = blankBook()
+  notebookError = false
+  get notebook() {
+    return this.data
+  }
+  get project() {
+    return activeProject(this.data)
+  }
+  changeBook(updateState: (next: Notebook) => void) {
+    if (this.notebookError) throw Error('NOTEBOOK')
+    const next = structuredClone(this.data)
+    updateState(next)
+    const checked = notebookSchema.safeParse(next)
+    if (!checked.success) throw Error('LIMIT')
+    const raw = JSON.stringify(checked.data)
+    if (Buffer.byteLength(raw) > 12 * 1024 * 1024) throw Error('LIMIT')
+    update(this.journal, encrypted(raw))
+    this.data = checked.data
+  }
   private archive = join(this.folder, 'history.enc')
   private secret = ''
   private prefs: Preferences = structuredClone(initialPreferences)
@@ -40,6 +62,14 @@ export class Storage {
 
   constructor() {
     mkdirSync(this.folder, { recursive: true, mode: 0o700 })
+    if (existsSync(this.journal)) {
+      try {
+        if (statSync(this.journal).size > 32 * 1024 * 1024) throw Error('NOTEBOOK')
+        this.data = notebookSchema.parse(JSON.parse(decrypt(readFileSync(this.journal))))
+      } catch {
+        this.notebookError = true
+      }
+    }
     if (existsSync(this.config)) {
       try {
         const value = diskSchema.parse(JSON.parse(readFileSync(this.config, 'utf8')))
@@ -70,6 +100,7 @@ export class Storage {
     return {
       engine: p.engine,
       model: p.models[p.engine] || undefined,
+      routing: routingFor(p, p.engine),
       target: p.target,
       fast: p.fast,
       api
