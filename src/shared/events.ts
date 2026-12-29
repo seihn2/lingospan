@@ -1,0 +1,62 @@
+import type { Skill,SkillRef } from './skills'
+import type { Action, BackendStatus, Cue, Engine, Preferences, Task, Thread } from './types'
+
+import type {ScreenFlow,OverlayData} from './screen'
+export type AudioStatus = 'idle'|'loading'|'listening'|'finishing'
+export type AudioInfo = {status:AudioStatus; level:number; count:number; partial:string; last?:Cue; error?:string}
+export type Setup = {settings:Preferences; hasKey:boolean; installed:boolean; progress?:number;
+  screenKey:boolean; shortcut:string; selectionReady:boolean; system:'darwin'|'win32'|'other'; history:Thread[]; skills:Skill[]; audio?:AudioInfo; cues?:Cue[]; historyError?:string; appVersion:string}
+export type View = 'desk'|'selection'|'caption'|'quick'|'layer'
+export type QuickSelection={text:string;action:Action;skill?:SkillRef;settings:Preferences}
+export type EventData =
+ | {type:'delta'; id:string; text:string}
+ | {type:'finish'; id:string; error?:string}
+ | {type:'painting';active:boolean}
+ | {type:'paint';data:OverlayData}
+ | {type:'quick'; payload:QuickSelection}
+ | {type:'handoff'; thread:Thread}
+ | {type:'picked'; text:string; action:Action;skill?:string}
+ | {type:'skills';skills:Skill[]}
+ | {type:'notice'; code:string}
+ | {type:'interpreting';waiting:number;target:string;error?:string}
+ | {type:'translated';index:number;cue:Cue}
+ | {type:'audio'; state:AudioInfo; cue?:Cue}
+ | {type:'download'; progress:number|null; installed:boolean; error?:string}
+ | {type:'display'; accent:string; theme: Preferences['theme']}
+ | {type:'open'; page:'settings'|'captions'|'chat'|'screen'}
+ | {type:'bar'; id:string; pinned:SkillRef[]; accent:string; theme:Preferences['theme']}
+ | {type:'float'; enabled:boolean}
+export interface Commands {
+  ocrLanguages:[undefined,string[]]
+  translateScreen:[ScreenFlow|null,void]
+  icon:[Uint8Array,void]
+  quickInit:[undefined,QuickSelection|null]
+  handoff:[Thread,void]
+  init: [undefined, Setup]
+  scan: [undefined, BackendStatus[]]
+  models: [Engine,string[]]
+  save: [{settings:Preferences; key?:string}, Omit<Setup,'history'|'skills'>]
+  remember: [Thread[],void]
+  start: [{id:string; task:Task;engine?:Engine},void]
+  cancel: [string,void]
+  download: ['online'|'choose'|'stop',void]
+  interpret:[boolean,void]
+  capture: ['start'|'stop',void]
+  export: ['srt'|'vtt'|'txt',boolean]
+  float: [boolean,void]
+  pick: [{id:string;action:Action;skill?:string},void]
+  createSkill:[string,Skill]
+  cancelSkill:[undefined,void]
+  editSkill:[Skill,Skill]
+  removeSkill:[string,void]
+  publishSkill:[{name:string;target:'codex'|'folder'},boolean]
+  importSkill:[undefined,Skill|null]
+  copy: [string,void]
+  window: ['close'|'minimize'|'zoom'|'show'|'open-captions'|'quit',void]
+  link: ['model'|'terms'|'project'|'permissions',void]
+}
+export interface Bridge {
+  view:View
+  call: <K extends keyof Commands>(key:K, ...args:Commands[K][0] extends undefined ? [] : [Commands[K][0]]) => Promise<Commands[K][1]>
+  listen: (callback:(event:EventData)=>void)=>()=>void
+}

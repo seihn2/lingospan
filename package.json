@@ -1,0 +1,73 @@
+{
+  "name": "lingospan",
+  "version": "0.1.0",
+  "productName": "LingoSpan",
+  "private": true,
+  "description": "A desktop assistant for selected text and live system-audio captions.",
+  "license": "CC-BY-NC-4.0",
+  "author": "seihn2",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seihn2/lingospan.git"
+  },
+  "main": "out/main/index.js",
+  "bin": {
+    "lingospan": "out/cli.cjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "test:app": "node scripts/smoke.cjs",
+    "build:cli": "node scripts/build-cli.cjs",
+    "build:native": "node scripts/build-native.cjs",
+    "build:icons": "node scripts/icons.cjs",
+    "build": "npm run typecheck && electron-vite build && npm run build:cli",
+    "prepareApp": "npm run build:native && npm run build:icons && npm run build",
+    "package:win": "npm run prepareApp && electron-builder --win nsis --x64 --publish never",
+    "package:mac": "npm run prepareApp && electron-builder --mac dmg --publish never",
+    "start": "electron .",
+    "cli": "node out/cli.cjs",
+    "format": "prettier --write src test scripts"
+  },
+  "dependencies": {
+    "selection-hook": "2.1.2",
+    "sherpa-onnx-node": "2.0.4"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/sdk": "1.9.0",
+    "@ai-sdk/openai": "4.0.145",
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "^22.17.2",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "ai": "7.1.22",
+    "dompurify": "3.5.2",
+    "electron": "43.8.3",
+    "electron-builder": "26.18.0",
+    "electron-vite": "4.0.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "0.540.0",
+    "marked": "18.4.5",
+    "playwright-core": "^1.58.0",
+    "png-to-ico": "3.0.1",
+    "prettier": "3.10.3",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "tsx": "^4.21.0",
+    "typescript": "5.9.2",
+    "vite": "^7.3.2",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "minimatch@>=7 <11.0.8": "11.0.30",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "tar@<8.0.2": "8.2.3"
+  }
+}

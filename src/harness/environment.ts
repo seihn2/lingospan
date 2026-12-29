@@ -95,3 +95,15 @@ export async function versionOf(kind: Binary, signal: AbortSignal) {
   }).catch(() => null)
   return result?.stdout.match(/\b\d+\.\d+\.\d+(?:[-+.][a-zA-Z0-9.-]+)?/)?.[0] || ''
 }
+
+export async function claudeAuth(signal:AbortSignal) {
+  const binary=await executable('claude',signal)
+  const result=await exec(binary,['auth','status','--json'],{
+    windowsHide:true,signal,timeout:12000,maxBuffer:32000,env:childEnvironment('claude')
+  }).then(r=>r.stdout).catch(e=>typeof e?.stdout==='string'?e.stdout:'')
+  try {
+    const {loggedIn}=JSON.parse(result)
+    if (typeof loggedIn==='boolean') return loggedIn
+  } catch { /* Earlier versions may lack JSON status; do not infer login. */ }
+  return undefined
+}

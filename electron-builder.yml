@@ -1,0 +1,69 @@
+appId: io.github.seihn2.lingospan
+productName: LingoSpan
+copyright: Copyright © seihn2
+directories:
+  output: dist
+  buildResources: build/generated
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+  - '!**/node_modules/selection-hook/src/**'
+  - '!**/node_modules/selection-hook/examples/**'
+  - '!**/node_modules/selection-hook/docs/**'
+  - '!**/node_modules/selection-hook/CLAUDE.md'
+  - '!**/node_modules/**/test/**'
+extraResources:
+  - from: build/generated/tray.png
+    to: tray.png
+  - from: LICENSE
+    to: LICENSE-LingoSpan.txt
+  - from: NOTICE.md
+    to: NOTICE.md
+  - from: licenses
+    to: licenses
+  - from: build/generated/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+asar: true
+asarUnpack:
+  - 'node_modules/selection-hook/prebuilds/**'
+  - 'node_modules/sherpa-onnx-*/**'
+  - 'node_modules/node-gyp-build/**'
+npmRebuild: false
+buildDependenciesFromSource: false
+publish: null
+win:
+  target: nsis
+  icon: build/generated/icon.ico
+  executableName: LingoSpan
+  artifactName: LingoSpan-${version}-win-${arch}.${ext}
+  extraResources:
+    - from: resources/native/win-x64/system-text.exe
+      to: native/system-text.exe
+    - from: resources/native/win-x64/system-audio-capture.exe
+      to: native/system-audio-capture.exe
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+mac:
+  icon: build/generated/icon.icns
+  target: dmg
+  category: public.app-category.productivity
+  identity: '-'
+  hardenedRuntime: false
+  artifactName: LingoSpan-${version}-mac-${arch}.${ext}
+  extendInfo:
+    NSScreenCaptureUsageDescription: LingoSpan reads the text on the selected screen when you request a translation.
+    NSAudioCaptureUsageDescription: LingoSpan transcribes audio playing on this Mac when you start live captions.
+  extraResources:
+    - from: resources/native/system-text
+      to: native/system-text
+    - from: resources/native/system-audio-capture
+      to: native/system-audio-capture

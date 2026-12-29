@@ -56,6 +56,11 @@ if (process.platform === 'darwin') {
       ],
       { cwd: projectDir, stdio: 'inherit', timeout: 120000 }
     )
+    const ocr = join(projectDir, 'resources/native/system-text')
+    execFileSync('xcrun', ['swiftc','-O','-target',target,'-framework','Vision','-framework','CoreGraphics',
+      join(projectDir,'resources/native/SystemText.swift'),'-o',ocr], {cwd:projectDir,stdio:'inherit',timeout:180000})
+    chmodSync(ocr,0o755)
+    execFileSync('/usr/bin/codesign',['--force','--sign','-',ocr],{cwd:projectDir,stdio:'inherit',timeout:30000})
     chmodSync(output, 0o755)
     // The package signer replaces this development-only ad-hoc signature using
     // the same stable identity as the parent LingoSpan application.

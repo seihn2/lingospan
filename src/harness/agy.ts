@@ -56,7 +56,7 @@ exit 1
 `
 
 function probeProxy(port: number, signal: AbortSignal): Promise<void> {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(6_000)])
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(12_000)])
   return new Promise((resolve, reject) => {
     const tunnel = httpRequest({
       hostname: '127.0.0.1',
@@ -110,7 +110,7 @@ async function agyEnvironment(signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
     const result = await run(
       powershell,
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', windowsProxyPort],
-      { timeout: 9_000, maxBuffer: 16_384, windowsHide: true, signal }
+      { timeout: 16_000, maxBuffer: 16_384, windowsHide: true, signal }
     )
     if (!/^\d{1,5}$/.test(result.stdout.trim())) throw new Error(proxyError)
     const port = Number(result.stdout.trim())

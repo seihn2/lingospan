@@ -17,3 +17,12 @@ if(MSVC)
   # An installed VC++ runtime must not be a prerequisite for the audio helper.
   set_property(TARGET system-audio-capture PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
+
+add_executable(system-text SystemText.cpp)
+target_compile_features(system-text PRIVATE cxx_std_20)
+target_compile_definitions(system-text PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+target_link_libraries(system-text PRIVATE windowsapp)
+if(MSVC)
+  target_compile_options(system-text PRIVATE /EHsc /permissive-)
+  set_property(TARGET system-text PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()

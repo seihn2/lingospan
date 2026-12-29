@@ -1,0 +1,57 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            task: mac
+            artifact: dmg
+          - os: windows-2022
+            task: win
+            artifact: exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run package:${{ matrix.task }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check Mac package and tools
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          bundle="$(find dist -name LingoSpan.app -type d -maxdepth 2 -print -quit)"
+          test -n "$bundle"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          "$bundle/Contents/Resources/native/system-text" --languages
+          hdiutil verify dist/LingoSpan-*.dmg
+      - name: Check packaged Windows helper tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & ./dist/win-unpacked/resources/native/system-text.exe --languages
+          if ($LASTEXITCODE -ne 0) { throw 'Text helper did not start' }
+          & ./dist/win-unpacked/resources/native/system-audio-capture.exe --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Audio helper self-test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LingoSpan-${{ matrix.task }}
+          path: dist/LingoSpan-*.${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 14

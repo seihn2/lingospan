@@ -33,3 +33,4 @@ test-results/
 artifacts/
 resources/native/win-x64/
 resources/native/system-audio-capture
+resources/native/system-text
