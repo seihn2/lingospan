@@ -8,9 +8,9 @@ on:
         options: [both, mac, win]
         default: both
       mac_image:
-        description: Apple Silicon runner
+        description: Build host for the Apple Silicon package
         type: choice
-        options: [macos-15, macos-26]
+        options: [macos-15, macos-26, macos-15-intel]
         default: macos-15
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         task: ${{ fromJSON(inputs.target == 'mac' && '["mac"]' || inputs.target == 'win' && '["win"]' || '["mac","win"]') }}
-    runs-on: ${{ matrix.task == 'win' && 'windows-2022' || inputs.mac_image == 'macos-26' && 'macos-26' || 'macos-15' }}
+    runs-on: ${{ matrix.task == 'win' && 'windows-2022' || inputs.mac_image == 'macos-15-intel' && 'macos-15-intel' || inputs.mac_image == 'macos-26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -34,18 +34,50 @@ jobs:
       - run: node scripts/lexicon.cjs
       - run: npm test
       - run: npm run package:${{ matrix.task }}
+        if: runner.os != 'macOS' || runner.arch == 'ARM64'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Cross-build Apple Silicon package on Intel Mac
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          staging="$(mktemp -d "$RUNNER_TEMP/lingospan-arm.XXXXXX")"
+          # Keep the host build tools. Resolve only the production native
+          # binding for the target from the same integrity-pinned lockfile.
+          cp package.json package-lock.json "$staging/"
+          (cd "$staging" && npm ci --cpu=arm64 --os=darwin --omit=dev --ignore-scripts --no-audit --no-fund)
+          mv node_modules/sherpa-onnx-darwin-x64 "$staging/"
+          mv "$staging/node_modules/sherpa-onnx-darwin-arm64" node_modules/
+          # The OCR helper also carries a host slice so we can actually run
+          # the packaged --languages probe on this runner.
+          LINGOSPAN_NATIVE_ARCH=x64 node scripts/build-native.cjs
+          mv resources/native/system-text "$staging/system-text-host"
+          LINGOSPAN_NATIVE_ARCH=arm64 npm run prepareApp
+          lipo -create "$staging/system-text-host" resources/native/system-text -output "$staging/system-text"
+          mv "$staging/system-text" resources/native/system-text
+          chmod 755 resources/native/system-text
+          codesign --force --sign - resources/native/system-text
+          ./node_modules/.bin/electron-builder --mac dmg --arm64 --publish never
       - name: Check Mac package and tools
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
+          test -f dist/LingoSpan-*-mac-arm64.dmg
           bundle="$(find dist -name LingoSpan.app -type d -maxdepth 2 -print -quit)"
           test -n "$bundle"
-          for binary in MacOS/LingoSpan Resources/native/system-text Resources/native/system-audio-capture; do
-            lipo -verify_arch arm64 "$bundle/Contents/$binary"
+          modules="$bundle/Contents/Resources/app.asar.unpacked/node_modules"
+          for binary in "$bundle/Contents/MacOS/LingoSpan" \
+              "$bundle/Contents/Resources/native/system-text" \
+              "$bundle/Contents/Resources/native/system-audio-capture" \
+              "$modules/selection-hook/prebuilds/darwin-arm64/selection-hook.node" \
+              "$modules/sherpa-onnx-darwin-arm64/"{sherpa-onnx.node,*.dylib}; do
+            test -f "$binary"
+            lipo "$binary" -verify_arch arm64
           done
           codesign --verify --deep --strict --verbose=2 "$bundle"
           "$bundle/Contents/Resources/native/system-text" --languages
