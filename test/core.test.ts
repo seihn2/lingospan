@@ -204,3 +204,21 @@ test('bilingual export keeps timing and escapes markup', () => {
   assert(exportCues(c, 'vtt').startsWith('WEBVTT\n\n1\n01:01:01.123'))
   assert.equal(exportCues(c, 'txt'), '[01:01:01] A < B & C\n小于')
 })
+
+test('translation skills follow the current output language without changing the source or saved instructions', () => {
+  const source = { kind: 'selection' as const, text: '雨が上がると、空に虹がかかった。' }
+  const task = { action: 'ask' as const, skill: 'combo', source, history: [], instruction: '' }
+  const skill = '标注假名，再逐句翻译。'
+  for (const target of ['繁體中文', 'English', '日本語', '粤语']) {
+    const result = prepareTask(task, target, skill)
+    assert(result.rules.includes('Configured target language: ' + JSON.stringify(target)))
+    assert.equal(result.rules.includes('Traditional Chinese characters'), target === '繁體中文')
+    assert(result.rules.endsWith(skill))
+    assert(!result.rules.includes(source.text))
+    assert(result.prompt.includes(JSON.stringify(source.text)))
+  }
+  const without = prepareTask({ ...task, skill: undefined }, '繁體中文')
+  assert(!without.rules.includes('Configured target language:'))
+  const explicit = prepareTask(task, 'English', '日文で返信してください。')
+  assert(explicit.rules.endsWith('日文で返信してください。'))
+})
